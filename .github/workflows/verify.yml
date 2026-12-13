@@ -1,4 +1,4 @@
-name: Verify and Sync CDN
+name: Verify and Publish
 
 on:
   push:
@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -20,9 +29,12 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-  purge-and-e2e:
+  publish-and-e2e:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,12 +43,18 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - name: Purge jsDelivr CDN cache
+      - name: Stage static files for GitHub Pages
         run: |
-          for file in Leonis.Q.F.js rules/direct.txt rules/ai.txt rules/proxy.txt rules/reject.txt; do
-            curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/${file}"
-            echo ""
-          done
-          sleep 3
-      - name: Verify remote URLs end-to-end
-        run: npm run test:e2e
+          mkdir -p _site/rules
+          cp Leonis.Q.F.js _site/Leonis.Q.F.js
+          cp rules/*.txt _site/rules/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Wait for Pages edge propagation and verify end-to-end
+        run: |
+          sleep 5
+          npm run test:e2e

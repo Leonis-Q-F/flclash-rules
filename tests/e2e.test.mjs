@@ -7,7 +7,7 @@ import vm from "node:vm";
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const OVERRIDE_PATH = path.join(ROOT_DIR, "Leonis.Q.F.js");
 const RULES_DIR = path.join(ROOT_DIR, "rules");
-const REMOTE_SCRIPT_URL = "https://fastly.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js";
+const REMOTE_SCRIPT_URL = "https://leonis-q-f.github.io/flclash-rules/Leonis.Q.F.js";
 
 const LOCAL_CUSTOM_RULE_FILES = {
   "custom-direct": "direct.txt",

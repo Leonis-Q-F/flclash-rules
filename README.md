@@ -16,9 +16,9 @@
 ## 在 FlClash 中使用
 
 1. 打开 FlClash，进入 **工具 → 进阶配置 → 脚本**，选择 **从 URL 导入** 并填入以下链接（二选一）：
-   - jsDelivr CDN（国内直连可用，推送后自动刷新缓存）：
-     `https://fastly.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js`
-   - GitHub Raw：
+   - GitHub Pages（推荐，推送后自动发布即时生效，无分支缓存延迟）：
+     `https://leonis-q-f.github.io/flclash-rules/Leonis.Q.F.js`
+   - GitHub Raw（备用，约有 5 分钟分支缓存）：
      `https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/Leonis.Q.F.js`
 2. 在 **配置** 页面打开对应订阅的 **覆写** 设置，切换为 **脚本模式** 并选中已导入的脚本。
 3. 进入 FlClash 的 **DNS 设置**，关闭 **覆写 DNS** 开关，使脚本中的 DNS 策略完整生效。
@@ -39,7 +39,7 @@ FlClash 导入远程 JS 脚本后会以静态本地副本保存，不自动更�
 - 强制走主代理的域名：编辑 `rules/proxy.txt`
 - 补充广告拦截域名：编辑 `rules/reject.txt`
 
-推送至 `main` 后，GitHub Actions 会自动执行 ESLint 静态检查、规则语法与集成测试，测试通过后自动刷新 jsDelivr CDN 缓存，各设备 FlClash 会在下次规则更新周期内自动同步最新规则。
+推送至 `main` 后，GitHub Actions 会自动执行 ESLint 静态检查与集成测试，通过后自动发布至 GitHub Pages 并执行线上文件内容一致性校验，各设备 FlClash 会在下次规则更新周期内自动同步最新规则。
 
 ### 规则编写约定
 
