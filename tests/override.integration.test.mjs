@@ -111,16 +111,27 @@ test("standard subscription produces valid groups, providers, rule order, and me
   const providerNames = new Set(Object.keys(providers));
   const builtInTargets = new Set(["DIRECT", "REJECT", "REJECT-DROP"]);
 
+  assert.ok(!groupNames.has("自动测速"), "auto url-test group must not exist");
+
   for (const group of groups) {
+    assert.equal(group.type, "select", `all groups must be manual select: ${group.name}`);
     assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"), `missing icon: ${group.name}`);
     assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
     assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
+    assert.ok(!group.proxies.includes("自动测速"), `dangling 自动测速 reference in ${group.name}`);
   }
 
   const aiGroup = groups.find((group) => group.name === "AI 服务");
   const youtubeGroup = groups.find((group) => group.name === "YouTube");
+  const steamGroup = groups.find((group) => group.name === "Steam");
   assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
   assert.ok(aiGroup.proxies.includes("香港节点"));
+  assert.equal(steamGroup.proxies[0], "主代理");
+  assert.equal(steamGroup.proxies[1], "DIRECT");
+
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamserver.net"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.cm.steampowered.com"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
 
   for (const rule of rules) {
     const parts = rule.split(",");
@@ -139,6 +150,10 @@ test("standard subscription produces valid groups, providers, rule order, and me
   assert.ok(indexOfRule("google-play-cn") < indexOfRule("google-domain"));
   assert.ok(indexOfRule("apple-cn") < indexOfRule("apple"));
   assert.ok(indexOfRule("microsoft-cn") < indexOfRule("microsoft"));
+  const steamUserContentIdx = rules.indexOf("DOMAIN-SUFFIX,steamusercontent.com,Steam");
+  assert.ok(steamUserContentIdx >= 0 && steamUserContentIdx < indexOfRule("steam-cn"));
+  assert.ok(indexOfRule("steam-cn") < indexOfRule("steam"));
+  assert.ok(indexOfRule("steam") < indexOfRule("cn-domain"));
   assert.ok(indexOfRule("cn-domain") < indexOfRule("cn-ip"));
   assert.equal(rules[rules.length - 1], "MATCH,主代理");
 
@@ -163,6 +178,7 @@ test("proxy-providers subscription generates include-all fallback groups with ic
 
   assert.equal(output["proxy-groups"].length, 9);
   for (const group of output["proxy-groups"]) {
+    assert.equal(group.type, "select");
     assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"));
     const hasExplicitProxies = Array.isArray(group.proxies) && group.proxies.length > 0;
     assert.ok(hasExplicitProxies || group["include-all"] === true, `empty node source: ${group.name}`);

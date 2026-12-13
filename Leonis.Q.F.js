@@ -3,9 +3,6 @@ const SELF_REPO_BASE = `${CDN_BASE_URL}/Leonis-Q-F/flclash-rules@main`;
 const META_RULES_BASE = `${CDN_BASE_URL}/MetaCubeX/meta-rules-dat@meta/geo`;
 const ICON_BASE_URL = `${CDN_BASE_URL}/Koolson/Qure@master/IconSet/Color`;
 
-const HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204";
-const HEALTH_CHECK_INTERVAL = 300;
-const HEALTH_CHECK_TOLERANCE = 50;
 const CUSTOM_RULE_UPDATE_INTERVAL = 3600;
 const PUBLIC_RULE_UPDATE_INTERVAL = 86400;
 
@@ -13,11 +10,11 @@ const EXCLUDE_INFO_PATTERN = /剩余|流量|到期|过期|重置|官网|套餐|�
 
 const ICONS = {
   main: `${ICON_BASE_URL}/Proxy.png`,
-  auto: `${ICON_BASE_URL}/Auto.png`,
   ai: `${ICON_BASE_URL}/ChatGPT.png`,
   youtube: `${ICON_BASE_URL}/YouTube.png`,
   netflix: `${ICON_BASE_URL}/Netflix.png`,
   google: `${ICON_BASE_URL}/Google_Search.png`,
+  steam: `${ICON_BASE_URL}/Steam.png`,
   apple: `${ICON_BASE_URL}/Apple_2.png`,
   microsoft: `${ICON_BASE_URL}/Microsoft.png`,
   adBlock: `${ICON_BASE_URL}/AdBlack.png`,
@@ -53,6 +50,8 @@ const RULE_PROVIDER_SPECS = [
   { name: "apple", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/apple.mrs`, path: "./ruleset/apple.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "microsoft-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/microsoft@cn.mrs`, path: "./ruleset/microsoft-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "microsoft", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/microsoft.mrs`, path: "./ruleset/microsoft.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "steam-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/steam@cn.mrs`, path: "./ruleset/steam-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "steam", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/steam.mrs`, path: "./ruleset/steam.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "cn-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/cn.mrs`, path: "./ruleset/cn-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "cn-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/cn.mrs`, path: "./ruleset/cn-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
 ];
@@ -120,10 +119,7 @@ function buildRegionGroups(proxyNames, definitions) {
     groups.push({
       name: def.name,
       icon: def.icon,
-      type: "url-test",
-      url: HEALTH_CHECK_URL,
-      interval: HEALTH_CHECK_INTERVAL,
-      tolerance: HEALTH_CHECK_TOLERANCE,
+      type: "select",
       proxies: matched,
     });
   }
@@ -144,12 +140,12 @@ function buildRegionGroups(proxyNames, definitions) {
 function buildProxyGroups(proxyNames, hasProxyProviders) {
   if (proxyNames.length === 0 && hasProxyProviders) {
     return [
-      { name: "主代理", icon: ICONS.main, type: "select", proxies: ["自动测速", "DIRECT"], "include-all": true },
-      { name: "自动测速", icon: ICONS.auto, type: "url-test", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, tolerance: HEALTH_CHECK_TOLERANCE, "include-all": true },
-      { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
-      { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
-      { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
-      { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "主代理", icon: ICONS.main, type: "select", "include-all": true },
+      { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理"], "include-all": true },
+      { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理"], "include-all": true },
+      { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理"], "include-all": true },
+      { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理"], "include-all": true },
+      { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT"], "include-all": true },
       { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
       { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
       { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
@@ -157,24 +153,15 @@ function buildProxyGroups(proxyNames, hasProxyProviders) {
   }
 
   const { groups: regionGroups, regionNames } = buildRegionGroups(proxyNames, REGION_DEFINITIONS);
-  const proxyFirstCandidates = dedupe(["主代理", "自动测速", ...regionNames, ...proxyNames]);
+  const proxyFirstCandidates = dedupe(["主代理", ...regionNames, ...proxyNames]);
+  const steamCandidates = dedupe(["主代理", "DIRECT", ...regionNames, ...proxyNames]);
   const directFirstCandidates = dedupe(["DIRECT", "主代理", ...regionNames]);
 
   const mainGroup = {
     name: "主代理",
     icon: ICONS.main,
     type: "select",
-    proxies: dedupe(["自动测速", ...regionNames, ...proxyNames, "DIRECT"]),
-  };
-
-  const autoGroup = {
-    name: "自动测速",
-    icon: ICONS.auto,
-    type: "url-test",
-    url: HEALTH_CHECK_URL,
-    interval: HEALTH_CHECK_INTERVAL,
-    tolerance: HEALTH_CHECK_TOLERANCE,
-    proxies: proxyNames,
+    proxies: dedupe([...regionNames, ...proxyNames, "DIRECT"]),
   };
 
   const serviceGroups = [
@@ -182,12 +169,13 @@ function buildProxyGroups(proxyNames, hasProxyProviders) {
     { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: proxyFirstCandidates },
     { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: proxyFirstCandidates },
     { name: "Google", icon: ICONS.google, type: "select", proxies: proxyFirstCandidates },
+    { name: "Steam", icon: ICONS.steam, type: "select", proxies: steamCandidates },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: directFirstCandidates },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: directFirstCandidates },
     { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
   ];
 
-  return [mainGroup, autoGroup, ...serviceGroups, ...regionGroups];
+  return [mainGroup, ...serviceGroups, ...regionGroups];
 }
 
 function buildRuleProviders(specs) {
@@ -237,6 +225,13 @@ function buildRules() {
     "RULE-SET,microsoft-cn,DIRECT",
     "RULE-SET,microsoft,Microsoft",
 
+    // steam@cn 包含 steamusercontent.com，前置至 Steam 组避免社区图片与创意工坊在国内直连时受阻
+    "DOMAIN-SUFFIX,steamusercontent.com,Steam",
+    "DOMAIN,steamcdn-a.akamaihd.net,DIRECT",
+    "DOMAIN-SUFFIX,cm.steampowered.com,DIRECT",
+    "RULE-SET,steam-cn,DIRECT",
+    "RULE-SET,steam,Steam",
+
     "RULE-SET,cn-domain,DIRECT",
     // 前置 IP 规则附加 no-resolve 避免提前触发 DNS 解析；末尾 cn-ip 需要解析未命中域名规则的流量以判断归属地
     "RULE-SET,cn-ip,DIRECT",
@@ -266,12 +261,16 @@ function buildDnsConfig(upstreamDns) {
     "+.stun.*.*.*",
     "+.msftconnecttest.com",
     "+.msftncsi.com",
+    "+.steamserver.net",
+    "+.cm.steampowered.com",
+    "+.steamcontent.com",
+    "steamcdn-a.akamaihd.net",
     "rule-set:private-domain",
   ];
 
   const basePolicy = {
     "rule-set:private-domain": ["system"],
-    "rule-set:cn-domain,google-play-cn,apple-cn,microsoft-cn": domesticDoh,
+    "rule-set:cn-domain,google-play-cn,apple-cn,microsoft-cn,steam-cn": domesticDoh,
   };
 
   const dnsConfig = {

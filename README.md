@@ -23,6 +23,11 @@
 2. 在 **配置** 页面打开对应订阅的 **覆写** 设置，切换为 **脚本模式** 并选中已导入的脚本。
 3. 进入 FlClash 的 **DNS 设置**，关闭 **覆写 DNS** 开关，使脚本中的 DNS 策略完整生效。
 
+## 策略组说明
+
+- 所有策略组与地区组均采用手动 `select` 模式，不自动测速切换节点，避免出口 IP 漂移触发风控或验证码失效。
+- `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`）固定直连并跳过 Fake-IP，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
+
 ## 多设备规则云同步
 
 FlClash 导入远程 JS 脚本后会以静态本地副本保存，不自动更新脚本本体；通过 `rule-providers` 挂载的 `rules/*.txt` 则由 Mihomo 内核按定时周期自动拉取。
