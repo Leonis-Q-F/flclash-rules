@@ -14,7 +14,7 @@ export default [
     ignores: ["node_modules/**"],
   },
   {
-    files: ["override.js"],
+    files: ["Leonis.Q.F.js"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "script",

@@ -6,7 +6,7 @@
 
 | 路径 | 用途 | 更新周期 |
 | :--- | :--- | :--- |
-| `override.js` | FlClash JavaScript 覆写主脚本 | 修改策略组或规则结构时重新导入 |
+| `Leonis.Q.F.js` | FlClash JavaScript 覆写主脚本 | 修改策略组或规则结构时重新导入 |
 | `rules/direct.txt` | 个人强制直连规则 | FlClash 每 1 小时自动拉取 |
 | `rules/ai.txt` | 个人 AI 服务补充规则 | FlClash 每 1 小时自动拉取 |
 | `rules/proxy.txt` | 个人强制代理规则 | FlClash 每 1 小时自动拉取 |
@@ -17,9 +17,9 @@
 
 1. 打开 FlClash，进入 **工具 → 进阶配置 → 脚本**，选择 **从 URL 导入** 并填入以下链接（二选一）：
    - jsDelivr CDN（国内直连可用）：
-     `https://testingcf.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/override.js`
+     `https://testingcf.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js`
    - GitHub Raw：
-     `https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/override.js`
+     `https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/Leonis.Q.F.js`
 2. 在 **配置** 页面打开对应订阅的 **覆写** 设置，切换为 **脚本模式** 并选中已导入的脚本。
 3. 进入 FlClash 的 **DNS 设置**，关闭 **覆写 DNS** 开关，使脚本中的 DNS 策略完整生效。
 

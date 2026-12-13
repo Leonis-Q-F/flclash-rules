@@ -33,7 +33,7 @@ jobs:
       - run: npm ci
       - name: Purge jsDelivr CDN cache
         run: |
-          for file in override.js rules/direct.txt rules/ai.txt rules/proxy.txt rules/reject.txt; do
+          for file in Leonis.Q.F.js rules/direct.txt rules/ai.txt rules/proxy.txt rules/reject.txt; do
             curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/${file}"
             echo ""
           done

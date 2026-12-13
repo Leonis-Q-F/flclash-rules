@@ -5,7 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
-const OVERRIDE_PATH = path.join(ROOT_DIR, "override.js");
+const OVERRIDE_PATH = path.join(ROOT_DIR, "Leonis.Q.F.js");
 const RULES_DIR = path.join(ROOT_DIR, "rules");
 
 const ALLOWED_CLASSICAL_TYPES = new Set([
@@ -28,7 +28,7 @@ const IP_BASED_TYPES = new Set(["IP-CIDR", "IP-CIDR6", "IP-ASN"]);
 function loadMainFunction() {
   const source = fs.readFileSync(OVERRIDE_PATH, "utf8");
   const sandbox = {};
-  vm.runInNewContext(source, sandbox, { filename: "override.js" });
+  vm.runInNewContext(source, sandbox, { filename: "Leonis.Q.F.js" });
   assert.equal(typeof sandbox.main, "function");
   return (input) => JSON.parse(JSON.stringify(sandbox.main(input)));
 }

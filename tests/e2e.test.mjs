@@ -5,12 +5,13 @@ import path from "node:path";
 import vm from "node:vm";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
-const OVERRIDE_PATH = path.join(ROOT_DIR, "override.js");
+const OVERRIDE_PATH = path.join(ROOT_DIR, "Leonis.Q.F.js");
+const REMOTE_SCRIPT_URL = "https://testingcf.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js";
 
 function generateConfig() {
   const source = fs.readFileSync(OVERRIDE_PATH, "utf8");
   const sandbox = {};
-  vm.runInNewContext(source, sandbox, { filename: "override.js" });
+  vm.runInNewContext(source, sandbox, { filename: "Leonis.Q.F.js" });
   return sandbox.main({
     proxies: [
       { name: "香港 01" },
@@ -71,4 +72,11 @@ test("all proxy-group icon URLs are reachable", async () => {
       assert.equal(response.status, 200, `icon returned HTTP ${response.status}: ${iconUrl}`);
     })
   );
+});
+
+test("remote Leonis.Q.F.js override script is reachable", async () => {
+  const response = await fetchWithTimeout(REMOTE_SCRIPT_URL, "GET");
+  assert.equal(response.status, 200, `script returned HTTP ${response.status}: ${REMOTE_SCRIPT_URL}`);
+  const text = await response.text();
+  assert.ok(text.includes("function main(config)"), "remote script missing main(config)");
 });
