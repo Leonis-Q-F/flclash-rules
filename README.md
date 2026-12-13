@@ -1,0 +1,52 @@
+# flclash-rules
+
+面向 FlClash（Mihomo 内核）的自托管分流覆写脚本与个人云同步规则集。
+
+## 目录结构
+
+| 路径 | 用途 | 更新周期 |
+| :--- | :--- | :--- |
+| `override.js` | FlClash JavaScript 覆写主脚本 | 修改策略组或规则结构时重新导入 |
+| `rules/direct.txt` | 个人强制直连规则 | FlClash 每 1 小时自动拉取 |
+| `rules/ai.txt` | 个人 AI 服务补充规则 | FlClash 每 1 小时自动拉取 |
+| `rules/proxy.txt` | 个人强制代理规则 | FlClash 每 1 小时自动拉取 |
+| `rules/reject.txt` | 个人手动广告拦截规则 | FlClash 每 1 小时自动拉取 |
+| `tests/` | 集成测试与远程链接端到端验证 | 每次推送由 GitHub Actions 自动执行 |
+
+## 在 FlClash 中使用
+
+1. 打开 FlClash，进入 **工具 → 进阶配置 → 脚本**，选择 **从 URL 导入** 并填入以下链接（二选一）：
+   - jsDelivr CDN（国内直连可用）：
+     `https://testingcf.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/override.js`
+   - GitHub Raw：
+     `https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/override.js`
+2. 在 **配置** 页面打开对应订阅的 **覆写** 设置，切换为 **脚本模式** 并选中已导入的脚本。
+3. 进入 FlClash 的 **DNS 设置**，关闭 **覆写 DNS** 开关，使脚本中的 DNS 策略完整生效。
+
+## 多设备规则云同步
+
+FlClash 导入远程 JS 脚本后会以静态本地副本保存，不自动更新脚本本体；通过 `rule-providers` 挂载的 `rules/*.txt` 则由 Mihomo 内核按定时周期自动拉取。
+
+日常新增或调整分流域名时，直接在 GitHub 网页或本地仓库编辑对应文件并推送至 `main` 分支：
+
+- 强制直连或放行误拦截域名：编辑 `rules/direct.txt`
+- 补充 AI 服务域名：编辑 `rules/ai.txt`
+- 强制走主代理的域名：编辑 `rules/proxy.txt`
+- 补充广告拦截域名：编辑 `rules/reject.txt`
+
+推送至 `main` 后，GitHub Actions 会自动执行 ESLint 静态检查、规则语法与集成测试，测试通过后自动刷新 jsDelivr CDN 缓存，各设备 FlClash 会在下次规则更新周期内自动同步最新规则。
+
+### 规则编写约定
+
+- 每行一条 Mihomo `classical` 格式规则，例如 `DOMAIN,example.com` 或 `DOMAIN-SUFFIX,example.com`。
+- 写入 `IP-CIDR`、`IP-CIDR6` 或 `IP-ASN` 时必须附加 `,no-resolve`。
+- Mihomo 要求每个远程规则集文件至少包含一条有效规则，因此空文件默认保留一条 RFC 2606 保留域名占位（`*.invalid`）；添加个人规则后可删除占位行。
+
+## 本地验证
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run test:e2e
+```

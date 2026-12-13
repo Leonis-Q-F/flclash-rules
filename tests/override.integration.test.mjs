@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+
+const ROOT_DIR = path.resolve(import.meta.dirname, "..");
+const OVERRIDE_PATH = path.join(ROOT_DIR, "override.js");
+const RULES_DIR = path.join(ROOT_DIR, "rules");
+
+const ALLOWED_CLASSICAL_TYPES = new Set([
+  "DOMAIN",
+  "DOMAIN-SUFFIX",
+  "DOMAIN-KEYWORD",
+  "DOMAIN-REGEX",
+  "IP-CIDR",
+  "IP-CIDR6",
+  "IP-ASN",
+  "SRC-IP-CIDR",
+  "DST-PORT",
+  "SRC-PORT",
+  "PROCESS-NAME",
+  "PROCESS-PATH",
+]);
+
+const IP_BASED_TYPES = new Set(["IP-CIDR", "IP-CIDR6", "IP-ASN"]);
+
+function loadMainFunction() {
+  const source = fs.readFileSync(OVERRIDE_PATH, "utf8");
+  const sandbox = {};
+  vm.runInNewContext(source, sandbox, { filename: "override.js" });
+  assert.equal(typeof sandbox.main, "function");
+  return (input) => JSON.parse(JSON.stringify(sandbox.main(input)));
+}
+
+function parseRuleLines(filePath) {
+  const raw = fs.readFileSync(filePath, "utf8");
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+}
+
+test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () => {
+  const expectedFiles = ["direct.txt", "ai.txt", "proxy.txt", "reject.txt"];
+
+  for (const fileName of expectedFiles) {
+    const filePath = path.join(RULES_DIR, fileName);
+    assert.ok(fs.existsSync(filePath), `missing rule file: ${fileName}`);
+
+    const lines = parseRuleLines(filePath);
+    // Mihomo 对空 rule-provider 会抛出 ErrNoPayload，每个文件至少保留一条有效规则
+    assert.ok(lines.length > 0, `rule file must not be empty: ${fileName}`);
+
+    for (const line of lines) {
+      const parts = line.split(",");
+      assert.ok(parts.length >= 2, `invalid rule line in ${fileName}: ${line}`);
+
+      const [ruleType, value, option] = parts;
+      assert.ok(ALLOWED_CLASSICAL_TYPES.has(ruleType), `unsupported rule type in ${fileName}: ${ruleType}`);
+      assert.ok(value.trim().length > 0, `empty rule value in ${fileName}: ${line}`);
+
+      if (IP_BASED_TYPES.has(ruleType)) {
+        // 前置自定义 IP 规则缺失 no-resolve 会导致域名请求提前触发本地 DNS 解析
+        assert.equal(option, "no-resolve", `IP rule in ${fileName} must include no-resolve: ${line}`);
+      }
+    }
+  }
+});
+
+test("standard subscription produces valid groups, providers, rule order, and merged DNS", () => {
+  const main = loadMainFunction();
+  const input = {
+    hosts: { "node.example.local": "10.0.0.2" },
+    dns: {
+      listen: "0.0.0.0:1053",
+      "fake-ip-filter": ["*.custom.internal", "rule-set:stale-provider"],
+      "proxy-server-nameserver": ["119.29.29.29"],
+      "nameserver-policy": {
+        "+.corp.example": "10.0.0.53",
+        "rule-set:stale-cn": ["223.5.5.5"],
+        "rule-set:private-domain": ["8.8.8.8"],
+      },
+    },
+    proxies: [
+      { name: "剩余流量：100GB" },
+      { name: "套餐到期：2027-01-01" },
+      { name: "🇭🇰 香港 01" },
+      { name: "🇹🇼 台湾 01" },
+      { name: "🇯🇵 日本 Tokyo 01" },
+      { name: "🇸🇬 新加坡 SG01" },
+      { name: "🇺🇸 US-01" },
+      { name: "🇩🇪 德国 01" },
+    ],
+  };
+
+  const output = main(input);
+  const groups = output["proxy-groups"];
+  const providers = output["rule-providers"];
+  const rules = output.rules;
+
+  assert.deepEqual(output.hosts, { "node.example.local": "10.0.0.2" });
+  assert.equal(output.dns.listen, "0.0.0.0:1053");
+  assert.ok(output.dns["fake-ip-filter"].includes("*.custom.internal"));
+  assert.ok(!output.dns["fake-ip-filter"].includes("rule-set:stale-provider"));
+  assert.equal(output.dns["nameserver-policy"]["+.corp.example"], "10.0.0.53");
+  assert.ok(!("rule-set:stale-cn" in output.dns["nameserver-policy"]));
+  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:private-domain"], ["system"]);
+
+  const groupNames = new Set(groups.map((group) => group.name));
+  const providerNames = new Set(Object.keys(providers));
+  const builtInTargets = new Set(["DIRECT", "REJECT", "REJECT-DROP"]);
+
+  for (const group of groups) {
+    assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"), `missing icon: ${group.name}`);
+    assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
+    assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
+  }
+
+  const aiGroup = groups.find((group) => group.name === "AI 服务");
+  const youtubeGroup = groups.find((group) => group.name === "YouTube");
+  assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
+  assert.ok(aiGroup.proxies.includes("香港节点"));
+
+  for (const rule of rules) {
+    const parts = rule.split(",");
+    if (parts[0] === "RULE-SET") {
+      assert.ok(providerNames.has(parts[1]), `unregistered rule-set: ${parts[1]}`);
+      assert.ok(groupNames.has(parts[2]) || builtInTargets.has(parts[2]), `unknown target: ${parts[2]}`);
+    }
+  }
+
+  const indexOfRule = (name) => rules.findIndex((rule) => rule.startsWith(`RULE-SET,${name},`));
+  assert.ok(indexOfRule("custom-direct") < indexOfRule("ads-awavenue"));
+  assert.ok(indexOfRule("ads-awavenue") < indexOfRule("ai"));
+  assert.ok(indexOfRule("ai") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("ai") < indexOfRule("microsoft"));
+  assert.ok(indexOfRule("youtube") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("google-play-cn") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("apple-cn") < indexOfRule("apple"));
+  assert.ok(indexOfRule("microsoft-cn") < indexOfRule("microsoft"));
+  assert.ok(indexOfRule("cn-domain") < indexOfRule("cn-ip"));
+  assert.equal(rules[rules.length - 1], "MATCH,主代理");
+
+  for (const key of Object.keys(output.dns["nameserver-policy"])) {
+    if (!key.startsWith("rule-set:")) {
+      continue;
+    }
+    for (const providerName of key.slice("rule-set:".length).split(",")) {
+      assert.ok(providerNames.has(providerName), `DNS policy references missing provider: ${providerName}`);
+      assert.equal(providers[providerName].behavior, "domain", `DNS policy requires domain behavior: ${providerName}`);
+    }
+  }
+});
+
+test("proxy-providers subscription generates include-all fallback groups with icons", () => {
+  const main = loadMainFunction();
+  const output = main({
+    "proxy-providers": {
+      primary: { type: "http", url: "https://example.invalid/sub" },
+    },
+  });
+
+  assert.equal(output["proxy-groups"].length, 9);
+  for (const group of output["proxy-groups"]) {
+    assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"));
+    const hasExplicitProxies = Array.isArray(group.proxies) && group.proxies.length > 0;
+    assert.ok(hasExplicitProxies || group["include-all"] === true, `empty node source: ${group.name}`);
+  }
+});
+
+test("empty subscription returns original config unchanged", () => {
+  const main = loadMainFunction();
+  const input = { mode: "rule" };
+  const output = main(input);
+  assert.deepEqual(output, { mode: "rule" });
+});

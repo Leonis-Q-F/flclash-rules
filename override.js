@@ -1,0 +1,335 @@
+const CDN_BASE_URL = "https://testingcf.jsdelivr.net/gh";
+const SELF_REPO_BASE = `${CDN_BASE_URL}/Leonis-Q-F/flclash-rules@main`;
+const META_RULES_BASE = `${CDN_BASE_URL}/MetaCubeX/meta-rules-dat@meta/geo`;
+const ICON_BASE_URL = `${CDN_BASE_URL}/Koolson/Qure@master/IconSet/Color`;
+
+const HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204";
+const HEALTH_CHECK_INTERVAL = 300;
+const HEALTH_CHECK_TOLERANCE = 50;
+const CUSTOM_RULE_UPDATE_INTERVAL = 3600;
+const PUBLIC_RULE_UPDATE_INTERVAL = 86400;
+
+const EXCLUDE_INFO_PATTERN = /剩余|流量|到期|过期|重置|官网|套餐|邀请|客服|群组|通知|维护|失联/i;
+
+const ICONS = {
+  main: `${ICON_BASE_URL}/Proxy.png`,
+  auto: `${ICON_BASE_URL}/Auto.png`,
+  ai: `${ICON_BASE_URL}/ChatGPT.png`,
+  youtube: `${ICON_BASE_URL}/YouTube.png`,
+  netflix: `${ICON_BASE_URL}/Netflix.png`,
+  google: `${ICON_BASE_URL}/Google_Search.png`,
+  apple: `${ICON_BASE_URL}/Apple_2.png`,
+  microsoft: `${ICON_BASE_URL}/Microsoft.png`,
+  adBlock: `${ICON_BASE_URL}/AdBlack.png`,
+  otherRegion: `${ICON_BASE_URL}/World_Map.png`,
+};
+
+const REGION_DEFINITIONS = [
+  { name: "香港节点", icon: `${ICON_BASE_URL}/Hong_Kong.png`, pattern: /香港|🇭🇰|(?:^|[^A-Za-z])HK(?:$|[^A-Za-z])|Hong\s?Kong/i },
+  { name: "台湾节点", icon: `${ICON_BASE_URL}/Taiwan.png`, pattern: /台湾|台灣|🇹🇼|(?:^|[^A-Za-z])TW(?:$|[^A-Za-z])|Taiwan/i },
+  { name: "日本节点", icon: `${ICON_BASE_URL}/Japan.png`, pattern: /日本|🇯🇵|(?:^|[^A-Za-z])JP(?:$|[^A-Za-z])|Japan|Tokyo|Osaka/i },
+  { name: "新加坡节点", icon: `${ICON_BASE_URL}/Singapore.png`, pattern: /新加坡|狮城|獅城|🇸🇬|(?:^|[^A-Za-z])SG(?:$|[^A-Za-z])|Singapore/i },
+  { name: "美国节点", icon: `${ICON_BASE_URL}/United_States.png`, pattern: /美国|美國|🇺🇸|(?:^|[^A-Za-z])US(?:$|[^A-Za-z])|United\s?States|America|Los\s?Angeles|San\s?Jose|Seattle/i },
+];
+
+const RULE_PROVIDER_SPECS = [
+  { name: "custom-direct", behavior: "classical", format: "text", url: `${SELF_REPO_BASE}/rules/direct.txt`, path: "./ruleset/custom-direct.txt", interval: CUSTOM_RULE_UPDATE_INTERVAL },
+  { name: "custom-ai", behavior: "classical", format: "text", url: `${SELF_REPO_BASE}/rules/ai.txt`, path: "./ruleset/custom-ai.txt", interval: CUSTOM_RULE_UPDATE_INTERVAL },
+  { name: "custom-proxy", behavior: "classical", format: "text", url: `${SELF_REPO_BASE}/rules/proxy.txt`, path: "./ruleset/custom-proxy.txt", interval: CUSTOM_RULE_UPDATE_INTERVAL },
+  { name: "custom-reject", behavior: "classical", format: "text", url: `${SELF_REPO_BASE}/rules/reject.txt`, path: "./ruleset/custom-reject.txt", interval: CUSTOM_RULE_UPDATE_INTERVAL },
+  { name: "private-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/private.mrs`, path: "./ruleset/private-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "private-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/private.mrs`, path: "./ruleset/private-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "ads-awavenue", behavior: "domain", format: "mrs", url: `${CDN_BASE_URL}/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs`, path: "./ruleset/ads-awavenue.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "ads-all", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/category-ads-all.mrs`, path: "./ruleset/ads-all.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "ai", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/category-ai-!cn.mrs`, path: "./ruleset/ai.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "ai-extra", behavior: "classical", format: "yaml", url: `${CDN_BASE_URL}/VPSDance/ai-proxy-rules@main/rules/clash/global.yaml`, path: "./ruleset/ai-extra.yaml", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "youtube", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/youtube.mrs`, path: "./ruleset/youtube.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "netflix-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/netflix.mrs`, path: "./ruleset/netflix-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "netflix-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/netflix.mrs`, path: "./ruleset/netflix-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "google-play-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google-play@cn.mrs`, path: "./ruleset/google-play-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "google-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google.mrs`, path: "./ruleset/google-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "google-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/google.mrs`, path: "./ruleset/google-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "apple-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/apple@cn.mrs`, path: "./ruleset/apple-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "apple", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/apple.mrs`, path: "./ruleset/apple.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "microsoft-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/microsoft@cn.mrs`, path: "./ruleset/microsoft-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "microsoft", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/microsoft.mrs`, path: "./ruleset/microsoft.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "cn-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/cn.mrs`, path: "./ruleset/cn-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "cn-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/cn.mrs`, path: "./ruleset/cn-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+];
+
+function dedupe(items) {
+  return Array.from(new Set(items));
+}
+
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractStringList(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item) => typeof item === "string" && item.length > 0);
+}
+
+function extractUpstreamFakeIpFilter(value) {
+  // 丢弃上游的 rule-set 引用，避免替换 rule-providers 后出现悬空引用导致内核启动失败
+  return extractStringList(value).filter((item) => !item.includes("rule-set:"));
+}
+
+function extractUpstreamPolicyEntries(value) {
+  if (!isPlainObject(value)) {
+    return {};
+  }
+  const result = {};
+  for (const [domain, target] of Object.entries(value)) {
+    if (domain.includes("rule-set:")) {
+      continue;
+    }
+    if (typeof target === "string" && target.length > 0) {
+      result[domain] = target;
+      continue;
+    }
+    const list = extractStringList(target);
+    if (list.length > 0) {
+      result[domain] = list;
+    }
+  }
+  return result;
+}
+
+function extractValidProxyNames(proxies) {
+  if (!Array.isArray(proxies) || proxies.length === 0) {
+    return [];
+  }
+  const allNames = proxies.map((proxy) => proxy.name).filter(Boolean);
+  const filteredNames = allNames.filter((name) => !EXCLUDE_INFO_PATTERN.test(name));
+  return filteredNames.length > 0 ? filteredNames : allNames;
+}
+
+function buildRegionGroups(proxyNames, definitions) {
+  const assigned = new Set();
+  const groups = [];
+
+  for (const def of definitions) {
+    const matched = proxyNames.filter((name) => !assigned.has(name) && def.pattern.test(name));
+    if (matched.length === 0) {
+      continue;
+    }
+    matched.forEach((name) => assigned.add(name));
+    groups.push({
+      name: def.name,
+      icon: def.icon,
+      type: "url-test",
+      url: HEALTH_CHECK_URL,
+      interval: HEALTH_CHECK_INTERVAL,
+      tolerance: HEALTH_CHECK_TOLERANCE,
+      proxies: matched,
+    });
+  }
+
+  const remaining = proxyNames.filter((name) => !assigned.has(name));
+  if (remaining.length > 0) {
+    groups.push({
+      name: "其他地区",
+      icon: ICONS.otherRegion,
+      type: "select",
+      proxies: remaining,
+    });
+  }
+
+  return { groups, regionNames: groups.map((group) => group.name) };
+}
+
+function buildProxyGroups(proxyNames, hasProxyProviders) {
+  if (proxyNames.length === 0 && hasProxyProviders) {
+    return [
+      { name: "主代理", icon: ICONS.main, type: "select", proxies: ["自动测速", "DIRECT"], "include-all": true },
+      { name: "自动测速", icon: ICONS.auto, type: "url-test", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, tolerance: HEALTH_CHECK_TOLERANCE, "include-all": true },
+      { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
+      { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
+      { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
+    ];
+  }
+
+  const { groups: regionGroups, regionNames } = buildRegionGroups(proxyNames, REGION_DEFINITIONS);
+  const proxyFirstCandidates = dedupe(["主代理", "自动测速", ...regionNames, ...proxyNames]);
+  const directFirstCandidates = dedupe(["DIRECT", "主代理", ...regionNames]);
+
+  const mainGroup = {
+    name: "主代理",
+    icon: ICONS.main,
+    type: "select",
+    proxies: dedupe(["自动测速", ...regionNames, ...proxyNames, "DIRECT"]),
+  };
+
+  const autoGroup = {
+    name: "自动测速",
+    icon: ICONS.auto,
+    type: "url-test",
+    url: HEALTH_CHECK_URL,
+    interval: HEALTH_CHECK_INTERVAL,
+    tolerance: HEALTH_CHECK_TOLERANCE,
+    proxies: proxyNames,
+  };
+
+  const serviceGroups = [
+    { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: proxyFirstCandidates },
+    { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: proxyFirstCandidates },
+    { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: proxyFirstCandidates },
+    { name: "Google", icon: ICONS.google, type: "select", proxies: proxyFirstCandidates },
+    { name: "Apple", icon: ICONS.apple, type: "select", proxies: directFirstCandidates },
+    { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: directFirstCandidates },
+    { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
+  ];
+
+  return [mainGroup, autoGroup, ...serviceGroups, ...regionGroups];
+}
+
+function buildRuleProviders(specs) {
+  const providers = {};
+  for (const spec of specs) {
+    providers[spec.name] = {
+      type: "http",
+      behavior: spec.behavior,
+      format: spec.format,
+      url: spec.url,
+      path: spec.path,
+      interval: spec.interval,
+    };
+  }
+  return providers;
+}
+
+function buildRules() {
+  return [
+    "RULE-SET,custom-direct,DIRECT",
+    "RULE-SET,custom-ai,AI 服务",
+    "RULE-SET,custom-proxy,主代理",
+    "RULE-SET,custom-reject,广告拦截",
+
+    "RULE-SET,private-domain,DIRECT",
+    "RULE-SET,private-ip,DIRECT,no-resolve",
+
+    // 广告与追踪域名包含 Google、Apple、Microsoft 及国内网站子域，必须先于业务与直连规则匹配
+    "RULE-SET,ads-awavenue,广告拦截",
+    "RULE-SET,ads-all,广告拦截",
+
+    // Gemini 属于 Google 域名子集，Copilot 属于 Microsoft 域名子集，AI 与 YouTube 必须先于 Google 与 Microsoft 匹配
+    "RULE-SET,ai,AI 服务",
+    "RULE-SET,ai-extra,AI 服务",
+    "RULE-SET,youtube,YouTube",
+    "RULE-SET,netflix-domain,Netflix",
+    "RULE-SET,netflix-ip,Netflix,no-resolve",
+
+    // 国行设备 Google Play 使用国内 CDN，先于 Google 代理规则直连可避免应用下载停在等待中
+    "RULE-SET,google-play-cn,DIRECT",
+    "RULE-SET,google-domain,Google",
+    "RULE-SET,google-ip,Google,no-resolve",
+
+    "RULE-SET,apple-cn,DIRECT",
+    "RULE-SET,apple,Apple",
+
+    "RULE-SET,microsoft-cn,DIRECT",
+    "RULE-SET,microsoft,Microsoft",
+
+    "RULE-SET,cn-domain,DIRECT",
+    // 前置 IP 规则附加 no-resolve 避免提前触发 DNS 解析；末尾 cn-ip 需要解析未命中域名规则的流量以判断归属地
+    "RULE-SET,cn-ip,DIRECT",
+
+    "MATCH,主代理",
+  ];
+}
+
+function buildDnsConfig(upstreamDns) {
+  const upstream = isPlainObject(upstreamDns) ? upstreamDns : {};
+  const domesticDoh = [
+    "https://223.5.5.5/dns-query",
+    "https://1.12.12.12/dns-query",
+  ];
+  const remoteDoh = [
+    "https://1.1.1.1/dns-query",
+    "https://8.8.8.8/dns-query",
+  ];
+
+  const baseFakeIpFilter = [
+    "*.lan",
+    "*.local",
+    "*.home.arpa",
+    "time.*.com",
+    "ntp.*.com",
+    "+.stun.*.*",
+    "+.stun.*.*.*",
+    "+.msftconnecttest.com",
+    "+.msftncsi.com",
+    "rule-set:private-domain",
+  ];
+
+  const basePolicy = {
+    "rule-set:private-domain": ["system"],
+    "rule-set:cn-domain,google-play-cn,apple-cn,microsoft-cn": domesticDoh,
+  };
+
+  const dnsConfig = {
+    enable: true,
+    ipv6: false,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter-mode": "blacklist",
+    "fake-ip-filter": dedupe([...baseFakeIpFilter, ...extractUpstreamFakeIpFilter(upstream["fake-ip-filter"])]),
+    "respect-rules": true,
+    "default-nameserver": ["223.5.5.5", "119.29.29.29"],
+    // 配合 respect-rules 避免解析代理节点自身域名时形成循环依赖
+    "proxy-server-nameserver": dedupe([...domesticDoh, ...extractStringList(upstream["proxy-server-nameserver"])]),
+    "direct-nameserver": domesticDoh,
+    nameserver: remoteDoh,
+    "nameserver-policy": {
+      ...extractUpstreamPolicyEntries(upstream["nameserver-policy"]),
+      ...basePolicy,
+    },
+  };
+
+  if (typeof upstream.listen === "string" && upstream.listen.length > 0) {
+    dnsConfig.listen = upstream.listen;
+  }
+
+  return dnsConfig;
+}
+
+function buildSnifferConfig() {
+  return {
+    enable: true,
+    "force-dns-mapping": true,
+    "parse-pure-ip": true,
+    "override-destination": false,
+    sniff: {
+      HTTP: { ports: [80, "8080-8880"], "override-destination": true },
+      TLS: { ports: [443, 8443] },
+      QUIC: { ports: [443, 8443] },
+    },
+    "skip-domain": ["Mijia Cloud", "+.push.apple.com"],
+  };
+}
+
+function main(config) {
+  const validProxies = extractValidProxyNames(config.proxies);
+  const hasProxyProviders = Boolean(
+    config["proxy-providers"] && Object.keys(config["proxy-providers"]).length > 0
+  );
+
+  if (validProxies.length === 0 && !hasProxyProviders) {
+    return config;
+  }
+
+  config["proxy-groups"] = buildProxyGroups(validProxies, hasProxyProviders);
+  config["rule-providers"] = buildRuleProviders(RULE_PROVIDER_SPECS);
+  config.rules = buildRules();
+  config.dns = buildDnsConfig(config.dns);
+  config.sniffer = buildSnifferConfig();
+
+  return config;
+}
