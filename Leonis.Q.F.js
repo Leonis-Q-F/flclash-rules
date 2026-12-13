@@ -1,4 +1,4 @@
-const CDN_BASE_URL = "https://testingcf.jsdelivr.net/gh";
+const CDN_BASE_URL = "https://fastly.jsdelivr.net/gh";
 const SELF_REPO_BASE = `${CDN_BASE_URL}/Leonis-Q-F/flclash-rules@main`;
 const META_RULES_BASE = `${CDN_BASE_URL}/MetaCubeX/meta-rules-dat@meta/geo`;
 const ICON_BASE_URL = `${CDN_BASE_URL}/Koolson/Qure@master/IconSet/Color`;

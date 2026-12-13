@@ -37,5 +37,6 @@ jobs:
             curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/${file}"
             echo ""
           done
+          sleep 3
       - name: Verify remote URLs end-to-end
         run: npm run test:e2e

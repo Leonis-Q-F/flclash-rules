@@ -6,7 +6,19 @@ import vm from "node:vm";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const OVERRIDE_PATH = path.join(ROOT_DIR, "Leonis.Q.F.js");
-const REMOTE_SCRIPT_URL = "https://testingcf.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js";
+const RULES_DIR = path.join(ROOT_DIR, "rules");
+const REMOTE_SCRIPT_URL = "https://fastly.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js";
+
+const LOCAL_CUSTOM_RULE_FILES = {
+  "custom-direct": "direct.txt",
+  "custom-ai": "ai.txt",
+  "custom-proxy": "proxy.txt",
+  "custom-reject": "reject.txt",
+};
+
+function normalizeNewlines(text) {
+  return text.replace(/\r\n/g, "\n").trim();
+}
 
 function generateConfig() {
   const source = fs.readFileSync(OVERRIDE_PATH, "utf8");
@@ -57,6 +69,11 @@ test("all remote rule-provider URLs are reachable and return non-empty payloads"
           .map((line) => line.trim())
           .filter((line) => line.length > 0 && !line.startsWith("#"));
         assert.ok(activeLines.length > 0, `${name} text ruleset has no active rules`);
+
+        if (name in LOCAL_CUSTOM_RULE_FILES) {
+          const localText = fs.readFileSync(path.join(RULES_DIR, LOCAL_CUSTOM_RULE_FILES[name]), "utf8");
+          assert.equal(normalizeNewlines(text), normalizeNewlines(localText), `${name} CDN content is stale`);
+        }
       }
     })
   );
@@ -74,9 +91,10 @@ test("all proxy-group icon URLs are reachable", async () => {
   );
 });
 
-test("remote Leonis.Q.F.js override script is reachable", async () => {
+test("remote Leonis.Q.F.js override script matches local repository file", async () => {
   const response = await fetchWithTimeout(REMOTE_SCRIPT_URL, "GET");
   assert.equal(response.status, 200, `script returned HTTP ${response.status}: ${REMOTE_SCRIPT_URL}`);
-  const text = await response.text();
-  assert.ok(text.includes("function main(config)"), "remote script missing main(config)");
+  const remoteText = await response.text();
+  const localText = fs.readFileSync(OVERRIDE_PATH, "utf8");
+  assert.equal(normalizeNewlines(remoteText), normalizeNewlines(localText), "remote Leonis.Q.F.js CDN content is stale");
 });

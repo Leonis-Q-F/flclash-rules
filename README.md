@@ -16,8 +16,8 @@
 ## 在 FlClash 中使用
 
 1. 打开 FlClash，进入 **工具 → 进阶配置 → 脚本**，选择 **从 URL 导入** 并填入以下链接（二选一）：
-   - jsDelivr CDN（国内直连可用）：
-     `https://testingcf.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js`
+   - jsDelivr CDN（国内直连可用，推送后自动刷新缓存）：
+     `https://fastly.jsdelivr.net/gh/Leonis-Q-F/flclash-rules@main/Leonis.Q.F.js`
    - GitHub Raw：
      `https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/Leonis.Q.F.js`
 2. 在 **配置** 页面打开对应订阅的 **覆写** 设置，切换为 **脚本模式** 并选中已导入的脚本。
