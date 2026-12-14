@@ -25,7 +25,7 @@
 
 ## 策略组说明
 
-- `自动测速`、`低倍率节点`（检测到 `0.x` / 低倍率 / 下载 / 免费节点时自动生成）以及 `香港节点`、`台湾节点`、`日本节点`、`新加坡节点`、`美国节点` 均采用 `url-test` 模式（每 300 秒测速、容差 50ms），自动选择延迟最低的可用节点；`故障转移` 采用 `fallback` 模式提供按序容灾切换。
+- `自动测速` 以及 `香港节点`、`台湾节点`、`日本节点`、`新加坡节点`、`美国节点` 均采用 `url-test` 模式（每 300 秒测速、容差 50ms），自动选择延迟最低的可用节点；`故障转移` 采用 `fallback` 模式提供按序容灾切换。
 - 当订阅包含带 `dialer-proxy` 的链式代理节点时，自动生成 `落地节点` 与 `前置代理` 组并避免链式循环。
 - DNS 配置自动将上游订阅的 `nameserver-policy` 与 `proxy-server-nameserver-policy` 同时继承至 `proxy-server-nameserver-policy` 并启用 `use-hosts: true`，兼容使用私有入口 DNS 或静态 Hosts 解析节点域名的机场订阅。
 - `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。

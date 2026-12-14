@@ -80,11 +80,11 @@ function assertDnsConfig(output, providers) {
 
 function assertProxyGroups(groups) {
   const groupNames = new Set(groups.map((group) => group.name));
-  const urlTestGroups = new Set(["自动测速", "低倍率节点", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]);
+  const urlTestGroups = new Set(["自动测速", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]);
 
   assert.ok(groupNames.has("自动测速"));
   assert.ok(groupNames.has("故障转移"));
-  assert.ok(groupNames.has("低倍率节点"));
+  assert.ok(!groupNames.has("低倍率节点"));
   assert.ok(groupNames.has("落地节点"));
   assert.ok(groupNames.has("前置代理"));
   assert.ok(groupNames.has("Telegram"));
@@ -105,7 +105,6 @@ function assertProxyGroups(groups) {
   const autoGroup = groups.find((group) => group.name === "自动测速");
   const frontGroup = groups.find((group) => group.name === "前置代理");
   const landingGroup = groups.find((group) => group.name === "落地节点");
-  const lowCostGroup = groups.find((group) => group.name === "低倍率节点");
   const aiGroup = groups.find((group) => group.name === "AI 服务");
   const youtubeGroup = groups.find((group) => group.name === "YouTube");
   const steamGroup = groups.find((group) => group.name === "Steam");
@@ -113,7 +112,6 @@ function assertProxyGroups(groups) {
   assert.ok(!autoGroup.proxies.includes("🇺🇸 住宅落地 01"));
   assert.ok(!frontGroup.proxies.includes("🇺🇸 住宅落地 01"));
   assert.deepEqual(landingGroup.proxies, ["🇺🇸 住宅落地 01"]);
-  assert.deepEqual(lowCostGroup.proxies, ["🇭🇰 香港 x0.8", "🇯🇵 免费-日本 01"]);
   assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
   assert.equal(steamGroup.proxies[0], "主代理");
   assert.equal(steamGroup.proxies[1], "DIRECT");
@@ -178,7 +176,7 @@ test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () =>
   }
 });
 
-test("subscription with private entry DNS, low-cost nodes, and landing nodes produces complete architecture", () => {
+test("subscription with private entry DNS and landing nodes produces complete architecture", () => {
   const main = loadMainFunction();
   const input = {
     hosts: { "node.example.local": "10.0.0.2" },
@@ -215,7 +213,7 @@ test("subscription with private entry DNS, low-cost nodes, and landing nodes pro
   assertRules(output.rules, output["proxy-groups"], output["rule-providers"]);
 });
 
-test("plain subscription without low-cost or landing nodes omits optional groups and empty policy", () => {
+test("plain subscription without landing nodes omits optional groups and empty policy", () => {
   const main = loadMainFunction();
   const output = main({
     proxies: [{ name: "🇭🇰 香港 01" }, { name: "🇺🇸 US-01" }],

@@ -10,13 +10,11 @@ const CUSTOM_RULE_UPDATE_INTERVAL = 3600;
 const PUBLIC_RULE_UPDATE_INTERVAL = 86400;
 
 const EXCLUDE_INFO_PATTERN = /剩余|流量|到期|过期|重置|官网|套餐|邀请|客服|群组|通知|维护|失联/i;
-const LOW_COST_PATTERN = /(?:^|[^0-9])0\.\d+\s*x|x\s*0\.\d+|低倍率|下载|省流|免费|(?:^|[^A-Za-z])free(?:$|[^A-Za-z])/i;
 
 const ICONS = {
   main: `${ICON_BASE_URL}/Proxy.png`,
   auto: `${ICON_BASE_URL}/Auto.png`,
   fallback: `${ICON_BASE_URL}/Available_1.png`,
-  lowCost: `${ICON_BASE_URL}/Lab.png`,
   landing: `${ICON_BASE_URL}/Airport.png`,
   ai: `${ICON_BASE_URL}/ChatGPT.png`,
   youtube: `${ICON_BASE_URL}/YouTube.png`,
@@ -133,7 +131,7 @@ function createFallbackGroup(name, icon, proxies) {
 
 function classifyProxies(proxies) {
   if (!Array.isArray(proxies) || proxies.length === 0) {
-    return { baseNames: [], landingNames: [], lowCostNames: [] };
+    return { baseNames: [], landingNames: [] };
   }
 
   const namedProxies = proxies.filter((proxy) => proxy && typeof proxy.name === "string" && proxy.name.length > 0);
@@ -142,7 +140,6 @@ function classifyProxies(proxies) {
 
   const landingNames = [];
   const standardNames = [];
-  const lowCostNames = [];
 
   for (const proxy of activeProxies) {
     const isLanding = typeof proxy["dialer-proxy"] === "string" && proxy["dialer-proxy"].length > 0;
@@ -151,13 +148,10 @@ function classifyProxies(proxies) {
       continue;
     }
     standardNames.push(proxy.name);
-    if (LOW_COST_PATTERN.test(proxy.name)) {
-      lowCostNames.push(proxy.name);
-    }
   }
 
   const baseNames = standardNames.length > 0 ? standardNames : activeProxies.map((proxy) => proxy.name);
-  return { baseNames, landingNames, lowCostNames };
+  return { baseNames, landingNames };
 }
 
 function buildRegionGroups(proxyNames, definitions) {
@@ -208,16 +202,11 @@ function buildProxyGroups(classified, hasProxyProviders) {
     return buildProviderFallbackGroups();
   }
 
-  const { baseNames, landingNames, lowCostNames } = classified;
+  const { baseNames, landingNames } = classified;
   const { groups: regionGroups, regionNames } = buildRegionGroups(baseNames, REGION_DEFINITIONS);
 
   const extraGroups = [];
   const extraGroupNames = [];
-
-  if (lowCostNames.length > 0) {
-    extraGroups.push(createUrlTestGroup("低倍率节点", ICONS.lowCost, lowCostNames));
-    extraGroupNames.push("低倍率节点");
-  }
 
   if (landingNames.length > 0) {
     extraGroups.push({
