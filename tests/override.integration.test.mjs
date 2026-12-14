@@ -7,6 +7,8 @@ import vm from "node:vm";
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const OVERRIDE_PATH = path.join(ROOT_DIR, "Leonis.Q.F.js");
 const RULES_DIR = path.join(ROOT_DIR, "rules");
+const ICONS_DIR = path.join(ROOT_DIR, "icons");
+const SELF_ICONS_PREFIX = "https://leonis-q-f.github.io/flclash-rules/icons/";
 
 const ALLOWED_CLASSICAL_TYPES = new Set([
   "DOMAIN",
@@ -78,6 +80,15 @@ function assertDnsConfig(output, providers) {
   }
 }
 
+function assertValidSelfHostedIcon(iconUrl, groupName) {
+  assert.ok(typeof iconUrl === "string" && iconUrl.startsWith(SELF_ICONS_PREFIX), `invalid icon URL for ${groupName}: ${iconUrl}`);
+  const fileName = iconUrl.slice(SELF_ICONS_PREFIX.length);
+  const filePath = path.join(ICONS_DIR, fileName);
+  assert.ok(fs.existsSync(filePath), `missing icon file for ${groupName}: ${fileName}`);
+  const header = fs.readFileSync(filePath).subarray(0, 4);
+  assert.equal(header.toString("hex"), "89504e47", `invalid PNG header for ${fileName}`);
+}
+
 function assertProxyGroups(groups) {
   const groupNames = new Set(groups.map((group) => group.name));
   const urlTestGroups = new Set(["自动测速", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]);
@@ -97,7 +108,7 @@ function assertProxyGroups(groups) {
       expectedType = "fallback";
     }
     assert.equal(group.type, expectedType, `unexpected group type for ${group.name}`);
-    assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"), `missing icon: ${group.name}`);
+    assertValidSelfHostedIcon(group.icon, group.name);
     assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
     assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
   }

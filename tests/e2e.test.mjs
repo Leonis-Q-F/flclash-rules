@@ -80,14 +80,22 @@ test("all remote rule-provider URLs are reachable and return non-empty payloads"
   );
 });
 
-test("all proxy-group icon URLs are reachable", async () => {
+test("all proxy-group icon URLs are reachable valid PNGs", async () => {
   const config = generateConfig();
   const uniqueIcons = Array.from(new Set(config["proxy-groups"].map((group) => group.icon)));
 
   await Promise.all(
     uniqueIcons.map(async (iconUrl) => {
-      const response = await fetchWithTimeout(iconUrl, "HEAD");
+      const response = await fetchWithTimeout(iconUrl, "GET");
       assert.equal(response.status, 200, `icon returned HTTP ${response.status}: ${iconUrl}`);
+      const contentType = response.headers.get("content-type") || "";
+      assert.ok(contentType.includes("image/png"), `unexpected content-type for ${iconUrl}: ${contentType}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assert.ok(bytes.length > 8, `empty icon body: ${iconUrl}`);
+      assert.equal(bytes[0], 0x89, `invalid PNG magic[0]: ${iconUrl}`);
+      assert.equal(bytes[1], 0x50, `invalid PNG magic[1]: ${iconUrl}`);
+      assert.equal(bytes[2], 0x4e, `invalid PNG magic[2]: ${iconUrl}`);
+      assert.equal(bytes[3], 0x47, `invalid PNG magic[3]: ${iconUrl}`);
     })
   );
 });

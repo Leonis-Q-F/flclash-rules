@@ -48,6 +48,7 @@ jobs:
           mkdir -p _site/rules
           cp Leonis.Q.F.js _site/Leonis.Q.F.js
           cp rules/*.txt _site/rules/
+          cp -r icons _site/icons
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

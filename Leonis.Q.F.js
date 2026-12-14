@@ -1,7 +1,7 @@
 const CDN_BASE_URL = "https://fastly.jsdelivr.net/gh";
 const SELF_REPO_BASE = "https://leonis-q-f.github.io/flclash-rules";
 const META_RULES_BASE = `${CDN_BASE_URL}/MetaCubeX/meta-rules-dat@meta/geo`;
-const ICON_BASE_URL = `${CDN_BASE_URL}/Koolson/Qure@master/IconSet/Color`;
+const ICON_BASE_URL = `${SELF_REPO_BASE}/icons`;
 
 const HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204";
 const HEALTH_CHECK_INTERVAL = 300;
@@ -15,6 +15,7 @@ const ICONS = {
   main: `${ICON_BASE_URL}/Proxy.png`,
   auto: `${ICON_BASE_URL}/Auto.png`,
   fallback: `${ICON_BASE_URL}/Available_1.png`,
+  frontProxy: `${ICON_BASE_URL}/Area.png`,
   landing: `${ICON_BASE_URL}/Airport.png`,
   ai: `${ICON_BASE_URL}/ChatGPT.png`,
   youtube: `${ICON_BASE_URL}/YouTube.png`,
@@ -211,7 +212,7 @@ function buildProxyGroups(classified, hasProxyProviders) {
   if (landingNames.length > 0) {
     extraGroups.push({
       name: "前置代理",
-      icon: ICONS.main,
+      icon: ICONS.frontProxy,
       type: "select",
       proxies: dedupe(["自动测速", "故障转移", ...regionNames, ...baseNames, "DIRECT"]),
     });

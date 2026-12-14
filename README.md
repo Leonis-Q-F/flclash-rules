@@ -11,6 +11,7 @@
 | `rules/ai.txt` | 个人 AI 服务补充规则 | FlClash 每 1 小时自动拉取 |
 | `rules/proxy.txt` | 个人强制代理规则 | FlClash 每 1 小时自动拉取 |
 | `rules/reject.txt` | 个人手动广告拦截规则 | FlClash 每 1 小时自动拉取 |
+| `icons/*.png` | 自托管策略组图标（随 GitHub Pages 发布） | 与脚本同步托管，无第三方图标 CDN 依赖 |
 | `tests/` | 集成测试与远程链接端到端验证 | 每次推送由 GitHub Actions 自动执行 |
 
 ## 在 FlClash 中使用
