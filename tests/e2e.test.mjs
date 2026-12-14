@@ -27,11 +27,13 @@ function generateConfig() {
   return sandbox.main({
     proxies: [
       { name: "香港 01" },
+      { name: "香港 x0.8" },
       { name: "台湾 01" },
       { name: "日本 01" },
       { name: "新加坡 01" },
       { name: "美国 01" },
       { name: "德国 01" },
+      { name: "美国 落地 01", "dialer-proxy": "前置代理" },
     ],
   });
 }

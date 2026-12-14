@@ -41,49 +41,29 @@ function parseRuleLines(filePath) {
     .filter((line) => line.length > 0 && !line.startsWith("#"));
 }
 
-test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () => {
-  const expectedFiles = ["direct.txt", "ai.txt", "proxy.txt", "reject.txt"];
-
-  for (const fileName of expectedFiles) {
-    const filePath = path.join(RULES_DIR, fileName);
-    assert.ok(fs.existsSync(filePath), `missing rule file: ${fileName}`);
-
-    const lines = parseRuleLines(filePath);
-    // Mihomo 对空 rule-provider 会抛出 ErrNoPayload，每个文件至少保留一条有效规则
-    assert.ok(lines.length > 0, `rule file must not be empty: ${fileName}`);
-
-    for (const line of lines) {
-      const parts = line.split(",");
-      assert.ok(parts.length >= 2, `invalid rule line in ${fileName}: ${line}`);
-
-      const [ruleType, value, option] = parts;
-      assert.ok(ALLOWED_CLASSICAL_TYPES.has(ruleType), `unsupported rule type in ${fileName}: ${ruleType}`);
-      assert.ok(value.trim().length > 0, `empty rule value in ${fileName}: ${line}`);
-
-      if (IP_BASED_TYPES.has(ruleType)) {
-        // 前置自定义 IP 规则缺失 no-resolve 会导致域名请求提前触发本地 DNS 解析
-        assert.equal(option, "no-resolve", `IP rule in ${fileName} must include no-resolve: ${line}`);
-      }
-    }
-  }
-});
-
 function assertDnsConfig(output, providers) {
   const providerNames = new Set(Object.keys(providers));
 
+  assert.equal(output["unified-delay"], true);
+  assert.equal(output["tcp-concurrent"], true);
+  assert.equal(output["find-process-mode"], "strict");
   assert.deepEqual(output.hosts, { "node.example.local": "10.0.0.2" });
+  assert.equal(output.dns["use-hosts"], true);
   assert.equal(output.dns.listen, "0.0.0.0:1053");
   assert.equal(output.dns["respect-rules"], false);
-  assert.deepEqual(output.dns["proxy-server-nameserver"], ["223.5.5.5", "119.29.29.29", "https://223.5.5.5/dns-query"]);
+  assert.deepEqual(output.dns["proxy-server-nameserver"], ["223.5.5.5", "119.29.29.29", "223.6.6.6", "https://223.5.5.5/dns-query"]);
   assert.deepEqual(output.dns.nameserver, ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]);
-  assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29"]);
-  assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
+  assert.equal(output.dns["proxy-server-nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
+  assert.equal(output.dns["proxy-server-nameserver-policy"]["+.override-entry.invalid"], "223.5.5.5");
+  assert.ok(!("rule-set:stale-cn" in output.dns["proxy-server-nameserver-policy"]));
   assert.ok(output.dns["fake-ip-filter"].includes("*.custom.internal"));
   assert.ok(!output.dns["fake-ip-filter"].includes("rule-set:stale-provider"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.steamserver.net"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.cm.steampowered.com"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
-  assert.equal(output.dns["nameserver-policy"]["+.corp.example"], "10.0.0.53");
+  assert.equal(output.dns["nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
   assert.ok(!("rule-set:stale-cn" in output.dns["nameserver-policy"]));
   assert.deepEqual(output.dns["nameserver-policy"]["rule-set:private-domain"], ["system"]);
 
@@ -100,27 +80,41 @@ function assertDnsConfig(output, providers) {
 
 function assertProxyGroups(groups) {
   const groupNames = new Set(groups.map((group) => group.name));
-  const autoTestedGroups = new Set(["自动测速", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]);
+  const urlTestGroups = new Set(["自动测速", "低倍率节点", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]);
 
-  assert.ok(groupNames.has("自动测速"), "auto url-test group must exist");
-  assert.ok(groupNames.has("Telegram"), "Telegram group must exist");
+  assert.ok(groupNames.has("自动测速"));
+  assert.ok(groupNames.has("故障转移"));
+  assert.ok(groupNames.has("低倍率节点"));
+  assert.ok(groupNames.has("落地节点"));
+  assert.ok(groupNames.has("前置代理"));
+  assert.ok(groupNames.has("Telegram"));
 
   for (const group of groups) {
-    const expectedType = autoTestedGroups.has(group.name) ? "url-test" : "select";
+    let expectedType = "select";
+    if (urlTestGroups.has(group.name)) {
+      expectedType = "url-test";
+    } else if (group.name === "故障转移") {
+      expectedType = "fallback";
+    }
     assert.equal(group.type, expectedType, `unexpected group type for ${group.name}`);
     assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"), `missing icon: ${group.name}`);
     assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
     assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
   }
 
+  const autoGroup = groups.find((group) => group.name === "自动测速");
+  const frontGroup = groups.find((group) => group.name === "前置代理");
+  const landingGroup = groups.find((group) => group.name === "落地节点");
+  const lowCostGroup = groups.find((group) => group.name === "低倍率节点");
   const aiGroup = groups.find((group) => group.name === "AI 服务");
   const youtubeGroup = groups.find((group) => group.name === "YouTube");
-  const telegramGroup = groups.find((group) => group.name === "Telegram");
   const steamGroup = groups.find((group) => group.name === "Steam");
+
+  assert.ok(!autoGroup.proxies.includes("🇺🇸 住宅落地 01"));
+  assert.ok(!frontGroup.proxies.includes("🇺🇸 住宅落地 01"));
+  assert.deepEqual(landingGroup.proxies, ["🇺🇸 住宅落地 01"]);
+  assert.deepEqual(lowCostGroup.proxies, ["🇭🇰 香港 x0.8", "🇯🇵 免费-日本 01"]);
   assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
-  assert.deepEqual(telegramGroup.proxies, youtubeGroup.proxies);
-  assert.ok(aiGroup.proxies.includes("自动测速"));
-  assert.ok(aiGroup.proxies.includes("香港节点"));
   assert.equal(steamGroup.proxies[0], "主代理");
   assert.equal(steamGroup.proxies[1], "DIRECT");
 }
@@ -157,29 +151,61 @@ function assertRules(rules, groups, providers) {
   assert.equal(rules[rules.length - 1], "MATCH,主代理");
 }
 
-test("standard subscription produces valid groups, providers, rule order, and merged DNS", () => {
+test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () => {
+  const expectedFiles = ["direct.txt", "ai.txt", "proxy.txt", "reject.txt"];
+
+  for (const fileName of expectedFiles) {
+    const filePath = path.join(RULES_DIR, fileName);
+    assert.ok(fs.existsSync(filePath), `missing rule file: ${fileName}`);
+
+    const lines = parseRuleLines(filePath);
+    // Mihomo 对空 rule-provider 会抛出 ErrNoPayload，每个文件至少保留一条有效规则
+    assert.ok(lines.length > 0, `rule file must not be empty: ${fileName}`);
+
+    for (const line of lines) {
+      const parts = line.split(",");
+      assert.ok(parts.length >= 2, `invalid rule line in ${fileName}: ${line}`);
+
+      const [ruleType, value, option] = parts;
+      assert.ok(ALLOWED_CLASSICAL_TYPES.has(ruleType), `unsupported rule type in ${fileName}: ${ruleType}`);
+      assert.ok(value.trim().length > 0, `empty rule value in ${fileName}: ${line}`);
+
+      if (IP_BASED_TYPES.has(ruleType)) {
+        // 前置自定义 IP 规则缺失 no-resolve 会导致域名请求提前触发本地 DNS 解析
+        assert.equal(option, "no-resolve", `IP rule in ${fileName} must include no-resolve: ${line}`);
+      }
+    }
+  }
+});
+
+test("subscription with private entry DNS, low-cost nodes, and landing nodes produces complete architecture", () => {
   const main = loadMainFunction();
   const input = {
     hosts: { "node.example.local": "10.0.0.2" },
     dns: {
       listen: "0.0.0.0:1053",
       "fake-ip-filter": ["*.custom.internal", "rule-set:stale-provider"],
-      "proxy-server-nameserver": ["119.29.29.29"],
       "nameserver-policy": {
-        "+.corp.example": "10.0.0.53",
+        "+.private-entry.invalid": "tcp://dns.private-entry.invalid:8080",
         "rule-set:stale-cn": ["223.5.5.5"],
         "rule-set:private-domain": ["8.8.8.8"],
+      },
+      "proxy-server-nameserver-policy": {
+        "+.override-entry.invalid": "223.5.5.5",
       },
     },
     proxies: [
       { name: "剩余流量：100GB" },
       { name: "套餐到期：2027-01-01" },
       { name: "🇭🇰 香港 01" },
+      { name: "🇭🇰 香港 x0.8" },
       { name: "🇹🇼 台湾 01" },
       { name: "🇯🇵 日本 Tokyo 01" },
+      { name: "🇯🇵 免费-日本 01" },
       { name: "🇸🇬 新加坡 SG01" },
       { name: "🇺🇸 US-01" },
       { name: "🇩🇪 德国 01" },
+      { name: "🇺🇸 住宅落地 01", "dialer-proxy": "前置代理" },
     ],
   };
 
@@ -187,6 +213,18 @@ test("standard subscription produces valid groups, providers, rule order, and me
   assertDnsConfig(output, output["rule-providers"]);
   assertProxyGroups(output["proxy-groups"]);
   assertRules(output.rules, output["proxy-groups"], output["rule-providers"]);
+});
+
+test("plain subscription without low-cost or landing nodes omits optional groups and empty policy", () => {
+  const main = loadMainFunction();
+  const output = main({
+    proxies: [{ name: "🇭🇰 香港 01" }, { name: "🇺🇸 US-01" }],
+  });
+  const groupNames = new Set(output["proxy-groups"].map((group) => group.name));
+  assert.ok(!groupNames.has("低倍率节点"));
+  assert.ok(!groupNames.has("落地节点"));
+  assert.ok(!groupNames.has("前置代理"));
+  assert.equal(output.dns["proxy-server-nameserver-policy"], undefined);
 });
 
 test("proxy-providers subscription generates include-all fallback groups with icons", () => {
@@ -197,9 +235,14 @@ test("proxy-providers subscription generates include-all fallback groups with ic
     },
   });
 
-  assert.equal(output["proxy-groups"].length, 11);
+  assert.equal(output["proxy-groups"].length, 12);
   for (const group of output["proxy-groups"]) {
-    const expectedType = group.name === "自动测速" ? "url-test" : "select";
+    let expectedType = "select";
+    if (group.name === "自动测速") {
+      expectedType = "url-test";
+    } else if (group.name === "故障转移") {
+      expectedType = "fallback";
+    }
     assert.equal(group.type, expectedType);
     assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"));
     const hasExplicitProxies = Array.isArray(group.proxies) && group.proxies.length > 0;
