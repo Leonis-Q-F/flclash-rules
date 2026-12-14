@@ -26,11 +26,12 @@
 
 ## 策略组说明
 
-- `自动测速` 以及 `香港节点`、`台湾节点`、`日本节点`、`新加坡节点`、`美国节点` 均采用 `url-test` 模式（每 300 秒测速、容差 50ms），自动选择延迟最低的可用节点；`故障转移` 采用 `fallback` 模式提供按序容灾切换。
-- 当订阅包含带 `dialer-proxy` 的链式代理节点时，自动生成 `落地节点` 与 `前置代理` 组并避免链式循环。
-- DNS 配置自动将上游订阅的 `nameserver-policy` 与 `proxy-server-nameserver-policy` 同时继承至 `proxy-server-nameserver-policy` 并启用 `use-hosts: true`，兼容使用私有入口 DNS 或静态 Hosts 解析节点域名的机场订阅。
+- `自动测速` 及含 2 个及以上节点的地区组采用 `url-test` 模式（每 300 秒测速、容差 80ms、校验 `expected-status: 204`），自动选择延迟最低的真可用节点；单节点地区自动降级为 `select`；`故障转移` 采用 `fallback` 模式提供按序容灾切换。
+- 当订阅包含带 `dialer-proxy` 的链式代理节点时，自动生成 `落地节点` 与 `前置代理` 组并避免链式循环；自动隔离 `tailscale` 等非常规出站类型。
+- `QUIC 策略` 位于国内直连规则之后、海外业务规则之前，默认使用 `REJECT-DROP` 使海外 HTTP/3（UDP 443）即时回落至 TCP 以规避 UDP 限速与丢包，同时保留国内直连站点的原生 HTTP/3；若节点 UDP 质量良好，可在面板中一键切换为 `PASS` 放行。
+- DNS 配置启用 `cache-algorithm: arc`、`use-hosts: true`、`use-system-hosts: true` 与 `profile` 状态持久化；自动将上游 `nameserver-policy` 与 `proxy-server-nameserver-policy` 同时继承至 `proxy-server-nameserver-policy`；海外 `nameserver` 显式绑定 `#自动测速`，与 `主代理` 手动切换解耦。
 - `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。
-- `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`）固定直连并跳过 Fake-IP，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
+- `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`、`steamcontent.com`）固定直连、跳过 Fake-IP 并走国内 DoH 解析，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
 
 ## 多设备规则云同步
 

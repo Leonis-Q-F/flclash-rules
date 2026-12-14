@@ -5,11 +5,13 @@ const ICON_BASE_URL = `${SELF_REPO_BASE}/icons`;
 
 const HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204";
 const HEALTH_CHECK_INTERVAL = 300;
-const HEALTH_CHECK_TOLERANCE = 50;
+const HEALTH_CHECK_TOLERANCE = 80;
+const HEALTH_CHECK_EXPECTED_STATUS = 204;
 const CUSTOM_RULE_UPDATE_INTERVAL = 3600;
 const PUBLIC_RULE_UPDATE_INTERVAL = 86400;
 
 const EXCLUDE_INFO_PATTERN = /剩余|流量|到期|过期|重置|官网|套餐|邀请|客服|群组|通知|维护|失联/i;
+const NON_PROXY_TYPES = new Set(["direct", "reject", "reject-drop", "pass", "compatible", "dns", "tailscale"]);
 
 const ICONS = {
   main: `${ICON_BASE_URL}/Proxy.png`,
@@ -25,6 +27,7 @@ const ICONS = {
   steam: `${ICON_BASE_URL}/Steam.png`,
   apple: `${ICON_BASE_URL}/Apple_2.png`,
   microsoft: `${ICON_BASE_URL}/Microsoft.png`,
+  quic: `${ICON_BASE_URL}/Speedtest.png`,
   adBlock: `${ICON_BASE_URL}/AdBlack.png`,
   otherRegion: `${ICON_BASE_URL}/World_Map.png`,
 };
@@ -115,6 +118,8 @@ function createUrlTestGroup(name, icon, proxies) {
     url: HEALTH_CHECK_URL,
     interval: HEALTH_CHECK_INTERVAL,
     tolerance: HEALTH_CHECK_TOLERANCE,
+    "expected-status": HEALTH_CHECK_EXPECTED_STATUS,
+    lazy: true,
     proxies,
   };
 }
@@ -126,8 +131,20 @@ function createFallbackGroup(name, icon, proxies) {
     type: "fallback",
     url: HEALTH_CHECK_URL,
     interval: HEALTH_CHECK_INTERVAL,
+    "expected-status": HEALTH_CHECK_EXPECTED_STATUS,
+    lazy: true,
     proxies,
   };
+}
+
+function isRoutableProxy(proxy) {
+  if (!proxy || typeof proxy.name !== "string" || proxy.name.length === 0) {
+    return false;
+  }
+  if (typeof proxy.type === "string" && NON_PROXY_TYPES.has(proxy.type.toLowerCase())) {
+    return false;
+  }
+  return true;
 }
 
 function classifyProxies(proxies) {
@@ -135,9 +152,9 @@ function classifyProxies(proxies) {
     return { baseNames: [], landingNames: [] };
   }
 
-  const namedProxies = proxies.filter((proxy) => proxy && typeof proxy.name === "string" && proxy.name.length > 0);
-  const filteredProxies = namedProxies.filter((proxy) => !EXCLUDE_INFO_PATTERN.test(proxy.name));
-  const activeProxies = filteredProxies.length > 0 ? filteredProxies : namedProxies;
+  const routableProxies = proxies.filter(isRoutableProxy);
+  const filteredProxies = routableProxies.filter((proxy) => !EXCLUDE_INFO_PATTERN.test(proxy.name));
+  const activeProxies = filteredProxies.length > 0 ? filteredProxies : routableProxies;
 
   const landingNames = [];
   const standardNames = [];
@@ -165,6 +182,11 @@ function buildRegionGroups(proxyNames, definitions) {
       continue;
     }
     matched.forEach((name) => assigned.add(name));
+    // 单个节点的地区无需定时测速探测，直接生成 select 组减少后台开销
+    if (matched.length === 1) {
+      groups.push({ name: def.name, icon: def.icon, type: "select", proxies: matched });
+      continue;
+    }
     groups.push(createUrlTestGroup(def.name, def.icon, matched));
   }
 
@@ -184,8 +206,8 @@ function buildRegionGroups(proxyNames, definitions) {
 function buildProviderFallbackGroups() {
   return [
     { name: "主代理", icon: ICONS.main, type: "select", proxies: ["自动测速", "故障转移", "DIRECT"], "include-all": true },
-    { name: "自动测速", icon: ICONS.auto, type: "url-test", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, tolerance: HEALTH_CHECK_TOLERANCE, "include-all": true },
-    { name: "故障转移", icon: ICONS.fallback, type: "fallback", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, "include-all": true },
+    { name: "自动测速", icon: ICONS.auto, type: "url-test", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, tolerance: HEALTH_CHECK_TOLERANCE, "expected-status": HEALTH_CHECK_EXPECTED_STATUS, lazy: true, "include-all": true },
+    { name: "故障转移", icon: ICONS.fallback, type: "fallback", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, "expected-status": HEALTH_CHECK_EXPECTED_STATUS, lazy: true, "include-all": true },
     { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
     { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
     { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
@@ -194,6 +216,7 @@ function buildProviderFallbackGroups() {
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT", "自动测速", "故障转移"], "include-all": true },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
+    { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["REJECT-DROP", "REJECT", "PASS"] },
     { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
   ];
 }
@@ -250,6 +273,7 @@ function buildProxyGroups(classified, hasProxyProviders) {
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: steamCandidates },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: directFirstCandidates },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: directFirstCandidates },
+    { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["REJECT-DROP", "REJECT", "PASS"] },
     { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
   ];
 
@@ -280,10 +304,27 @@ function buildRules() {
 
     "RULE-SET,private-domain,DIRECT",
     "RULE-SET,private-ip,DIRECT,no-resolve",
+    "IP-CIDR,224.0.0.0/4,DIRECT,no-resolve",
+    "IP-CIDR,255.255.255.255/32,DIRECT,no-resolve",
 
-    // 广告与追踪域名包含 Google、Apple、Microsoft 及国内网站子域，必须先于业务与直连规则匹配
+    // 广告与追踪域名包含 Google、Apple、Microsoft 及国内网站子域，必须先于国内直连与海外业务匹配
     "RULE-SET,ads-awavenue,广告拦截",
     "RULE-SET,ads-all,广告拦截",
+
+    // steam@cn 包含 steamusercontent.com，前置至 Steam 组避免社区图片与创意工坊在国内直连时受阻
+    "DOMAIN-SUFFIX,steamusercontent.com,Steam",
+    "DOMAIN,steamcdn-a.akamaihd.net,DIRECT",
+    "DOMAIN-SUFFIX,cm.steampowered.com,DIRECT",
+
+    // 国内直连二进制规则集置于 QUIC 拦截与 classical 规则之前，避免国内流量扫描长列表并保留国内原生 HTTP/3
+    "RULE-SET,google-play-cn,DIRECT",
+    "RULE-SET,apple-cn,DIRECT",
+    "RULE-SET,microsoft-cn,DIRECT",
+    "RULE-SET,steam-cn,DIRECT",
+    "RULE-SET,cn-domain,DIRECT",
+
+    // 仅针对出境与海外代理链路控制 UDP 443（QUIC），默认静默回落 TCP，遇优质 UDP 线路可切换为 PASS
+    "AND,((NETWORK,UDP),(DST-PORT,443)),QUIC 策略",
 
     // Gemini 属于 Google 域名子集，Copilot 属于 Microsoft 域名子集，AI 与 YouTube 必须先于 Google 与 Microsoft 匹配
     "RULE-SET,ai,AI 服务",
@@ -295,25 +336,13 @@ function buildRules() {
     "RULE-SET,telegram-domain,Telegram",
     "RULE-SET,telegram-ip,Telegram,no-resolve",
 
-    // 国行设备 Google Play 使用国内 CDN，先于 Google 代理规则直连可避免应用下载停在等待中
-    "RULE-SET,google-play-cn,DIRECT",
     "RULE-SET,google-domain,Google",
     "RULE-SET,google-ip,Google,no-resolve",
 
-    "RULE-SET,apple-cn,DIRECT",
     "RULE-SET,apple,Apple",
-
-    "RULE-SET,microsoft-cn,DIRECT",
     "RULE-SET,microsoft,Microsoft",
-
-    // steam@cn 包含 steamusercontent.com，前置至 Steam 组避免社区图片与创意工坊在国内直连时受阻
-    "DOMAIN-SUFFIX,steamusercontent.com,Steam",
-    "DOMAIN,steamcdn-a.akamaihd.net,DIRECT",
-    "DOMAIN-SUFFIX,cm.steampowered.com,DIRECT",
-    "RULE-SET,steam-cn,DIRECT",
     "RULE-SET,steam,Steam",
 
-    "RULE-SET,cn-domain,DIRECT",
     // 前置 IP 规则附加 no-resolve 避免提前触发 DNS 解析；末尾 cn-ip 需要解析未命中域名规则的流量以判断归属地
     "RULE-SET,cn-ip,DIRECT",
 
@@ -326,23 +355,45 @@ function buildDnsConfig(upstreamDns) {
   const bootstrapIps = ["223.5.5.5", "119.29.29.29", "223.6.6.6"];
   const domesticDoh = [
     "https://223.5.5.5/dns-query",
+    "https://223.6.6.6/dns-query",
     "https://1.12.12.12/dns-query",
   ];
+  // 绑定至自动测速组，避免主代理手动切高延迟节点或 DIRECT 影响海外 DNS 解析延迟与可用性
   const remoteDoh = [
-    "https://1.1.1.1/dns-query#主代理",
-    "https://8.8.8.8/dns-query#主代理",
+    "https://1.1.1.1/dns-query#自动测速",
+    "https://8.8.8.8/dns-query#自动测速",
   ];
 
   const baseFakeIpFilter = [
     "*.lan",
     "*.local",
+    "*.localdomain",
+    "*.localhost",
+    "*.example",
+    "*.invalid",
+    "*.test",
     "*.home.arpa",
     "time.*.com",
+    "time.*.gov",
+    "time.*.edu.cn",
+    "time.*.apple.com",
     "ntp.*.com",
+    "+.pool.ntp.org",
+    "time1.cloud.tencent.com",
+    "stun.*.*",
+    "stun.*.*.*",
     "+.stun.*.*",
     "+.stun.*.*.*",
     "+.msftconnecttest.com",
     "+.msftncsi.com",
+    "localhost.ptlogin2.qq.com",
+    "localhost.sec.qq.com",
+    "swscan.apple.com",
+    "mesu.apple.com",
+    "*.*.*.srv.nintendo.net",
+    "*.*.stun.playstation.net",
+    "xbox.*.*.microsoft.com",
+    "*.*.xboxlive.com",
     "+.steamserver.net",
     "+.cm.steampowered.com",
     "+.steamcontent.com",
@@ -364,6 +415,9 @@ function buildDnsConfig(upstreamDns) {
     "rule-set:private-domain": ["system"],
     "leonis-q-f.github.io": bootstrapIps,
     "fastly.jsdelivr.net": bootstrapIps,
+    "+.cm.steampowered.com": domesticDoh,
+    "+.steamcontent.com": domesticDoh,
+    "steamcdn-a.akamaihd.net": domesticDoh,
     "rule-set:cn-domain,google-play-cn,apple-cn,microsoft-cn,steam-cn": domesticDoh,
   };
 
@@ -371,11 +425,13 @@ function buildDnsConfig(upstreamDns) {
     enable: true,
     ipv6: false,
     "use-hosts": true,
+    "use-system-hosts": true,
+    "cache-algorithm": "arc",
     "enhanced-mode": "fake-ip",
     "fake-ip-range": "198.18.0.1/16",
     "fake-ip-filter-mode": "blacklist",
     "fake-ip-filter": dedupe([...baseFakeIpFilter, ...extractUpstreamFakeIpFilter(upstream["fake-ip-filter"])]),
-    // 关闭全局 respect-rules，仅在海外 nameserver 显式指定 #主代理，避免解析节点域名与冷启动拉取规则集时发生死锁
+    // 关闭全局 respect-rules，仅在海外 nameserver 显式指定 #自动测速，避免解析节点域名与冷启动拉取规则集时发生死锁
     "respect-rules": false,
     "default-nameserver": bootstrapIps,
     "proxy-server-nameserver": [...bootstrapIps, "https://223.5.5.5/dns-query"],
@@ -403,13 +459,14 @@ function buildSnifferConfig() {
     enable: true,
     "force-dns-mapping": true,
     "parse-pure-ip": true,
-    "override-destination": false,
+    "override-destination": true,
     sniff: {
-      HTTP: { ports: [80, "8080-8880"], "override-destination": true },
+      HTTP: { ports: [80, 8080, 8880], "override-destination": true },
       TLS: { ports: [443, 8443] },
       QUIC: { ports: [443, 8443] },
     },
     "skip-domain": ["Mijia Cloud", "+.push.apple.com"],
+    "skip-dst-address": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8"],
   };
 }
 
@@ -426,6 +483,10 @@ function main(config) {
   config["unified-delay"] = true;
   config["tcp-concurrent"] = true;
   config["find-process-mode"] = "strict";
+  config.profile = {
+    "store-selected": true,
+    "store-fake-ip": true,
+  };
   config["proxy-groups"] = buildProxyGroups(classified, hasProxyProviders);
   config["rule-providers"] = buildRuleProviders(RULE_PROVIDER_SPECS);
   config.rules = buildRules();
