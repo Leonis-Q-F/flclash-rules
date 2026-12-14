@@ -25,7 +25,8 @@
 
 ## 策略组说明
 
-- 所有策略组与地区组均采用手动 `select` 模式，不自动测速切换节点，避免出口 IP 漂移触发风控或验证码失效。
+- `自动测速` 以及 `香港节点`、`台湾节点`、`日本节点`、`新加坡节点`、`美国节点` 均采用 `url-test` 模式（每 300 秒测速、容差 50ms），自动选择组内延迟最低的可用节点；业务策略组均保留具体单节点选项，需要固定单一出口时可直接手动选中对应单节点。
+- `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。
 - `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`）固定直连并跳过 Fake-IP，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
 
 ## 多设备规则云同步

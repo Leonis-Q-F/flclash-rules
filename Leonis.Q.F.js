@@ -3,6 +3,9 @@ const SELF_REPO_BASE = "https://leonis-q-f.github.io/flclash-rules";
 const META_RULES_BASE = `${CDN_BASE_URL}/MetaCubeX/meta-rules-dat@meta/geo`;
 const ICON_BASE_URL = `${CDN_BASE_URL}/Koolson/Qure@master/IconSet/Color`;
 
+const HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204";
+const HEALTH_CHECK_INTERVAL = 300;
+const HEALTH_CHECK_TOLERANCE = 50;
 const CUSTOM_RULE_UPDATE_INTERVAL = 3600;
 const PUBLIC_RULE_UPDATE_INTERVAL = 86400;
 
@@ -10,10 +13,12 @@ const EXCLUDE_INFO_PATTERN = /剩余|流量|到期|过期|重置|官网|套餐|�
 
 const ICONS = {
   main: `${ICON_BASE_URL}/Proxy.png`,
+  auto: `${ICON_BASE_URL}/Auto.png`,
   ai: `${ICON_BASE_URL}/ChatGPT.png`,
   youtube: `${ICON_BASE_URL}/YouTube.png`,
   netflix: `${ICON_BASE_URL}/Netflix.png`,
   google: `${ICON_BASE_URL}/Google_Search.png`,
+  telegram: `${ICON_BASE_URL}/Telegram.png`,
   steam: `${ICON_BASE_URL}/Steam.png`,
   apple: `${ICON_BASE_URL}/Apple_2.png`,
   microsoft: `${ICON_BASE_URL}/Microsoft.png`,
@@ -43,6 +48,8 @@ const RULE_PROVIDER_SPECS = [
   { name: "youtube", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/youtube.mrs`, path: "./ruleset/youtube.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "netflix-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/netflix.mrs`, path: "./ruleset/netflix-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "netflix-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/netflix.mrs`, path: "./ruleset/netflix-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "telegram-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/telegram.mrs`, path: "./ruleset/telegram-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "telegram-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/telegram.mrs`, path: "./ruleset/telegram-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-play-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google-play@cn.mrs`, path: "./ruleset/google-play-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google.mrs`, path: "./ruleset/google-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/google.mrs`, path: "./ruleset/google-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
@@ -119,7 +126,10 @@ function buildRegionGroups(proxyNames, definitions) {
     groups.push({
       name: def.name,
       icon: def.icon,
-      type: "select",
+      type: "url-test",
+      url: HEALTH_CHECK_URL,
+      interval: HEALTH_CHECK_INTERVAL,
+      tolerance: HEALTH_CHECK_TOLERANCE,
       proxies: matched,
     });
   }
@@ -140,12 +150,14 @@ function buildRegionGroups(proxyNames, definitions) {
 function buildProxyGroups(proxyNames, hasProxyProviders) {
   if (proxyNames.length === 0 && hasProxyProviders) {
     return [
-      { name: "主代理", icon: ICONS.main, type: "select", "include-all": true },
-      { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理"], "include-all": true },
-      { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理"], "include-all": true },
-      { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理"], "include-all": true },
-      { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理"], "include-all": true },
-      { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT"], "include-all": true },
+      { name: "主代理", icon: ICONS.main, type: "select", proxies: ["自动测速", "DIRECT"], "include-all": true },
+      { name: "自动测速", icon: ICONS.auto, type: "url-test", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, tolerance: HEALTH_CHECK_TOLERANCE, "include-all": true },
+      { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Telegram", icon: ICONS.telegram, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理", "自动测速"], "include-all": true },
+      { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT", "自动测速"], "include-all": true },
       { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
       { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
       { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
@@ -153,21 +165,32 @@ function buildProxyGroups(proxyNames, hasProxyProviders) {
   }
 
   const { groups: regionGroups, regionNames } = buildRegionGroups(proxyNames, REGION_DEFINITIONS);
-  const proxyFirstCandidates = dedupe(["主代理", ...regionNames, ...proxyNames]);
-  const steamCandidates = dedupe(["主代理", "DIRECT", ...regionNames, ...proxyNames]);
+  const proxyFirstCandidates = dedupe(["主代理", "自动测速", ...regionNames, ...proxyNames]);
+  const steamCandidates = dedupe(["主代理", "DIRECT", "自动测速", ...regionNames, ...proxyNames]);
   const directFirstCandidates = dedupe(["DIRECT", "主代理", ...regionNames]);
 
   const mainGroup = {
     name: "主代理",
     icon: ICONS.main,
     type: "select",
-    proxies: dedupe([...regionNames, ...proxyNames, "DIRECT"]),
+    proxies: dedupe(["自动测速", ...regionNames, ...proxyNames, "DIRECT"]),
+  };
+
+  const autoGroup = {
+    name: "自动测速",
+    icon: ICONS.auto,
+    type: "url-test",
+    url: HEALTH_CHECK_URL,
+    interval: HEALTH_CHECK_INTERVAL,
+    tolerance: HEALTH_CHECK_TOLERANCE,
+    proxies: proxyNames,
   };
 
   const serviceGroups = [
     { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: proxyFirstCandidates },
     { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: proxyFirstCandidates },
     { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: proxyFirstCandidates },
+    { name: "Telegram", icon: ICONS.telegram, type: "select", proxies: proxyFirstCandidates },
     { name: "Google", icon: ICONS.google, type: "select", proxies: proxyFirstCandidates },
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: steamCandidates },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: directFirstCandidates },
@@ -175,7 +198,7 @@ function buildProxyGroups(proxyNames, hasProxyProviders) {
     { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
   ];
 
-  return [mainGroup, ...serviceGroups, ...regionGroups];
+  return [mainGroup, autoGroup, ...serviceGroups, ...regionGroups];
 }
 
 function buildRuleProviders(specs) {
@@ -213,6 +236,9 @@ function buildRules() {
     "RULE-SET,youtube,YouTube",
     "RULE-SET,netflix-domain,Netflix",
     "RULE-SET,netflix-ip,Netflix,no-resolve",
+
+    "RULE-SET,telegram-domain,Telegram",
+    "RULE-SET,telegram-ip,Telegram,no-resolve",
 
     // 国行设备 Google Play 使用国内 CDN，先于 Google 代理规则直连可避免应用下载停在等待中
     "RULE-SET,google-play-cn,DIRECT",

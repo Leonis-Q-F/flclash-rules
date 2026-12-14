@@ -68,6 +68,95 @@ test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () =>
   }
 });
 
+function assertDnsConfig(output, providers) {
+  const providerNames = new Set(Object.keys(providers));
+
+  assert.deepEqual(output.hosts, { "node.example.local": "10.0.0.2" });
+  assert.equal(output.dns.listen, "0.0.0.0:1053");
+  assert.equal(output.dns["respect-rules"], false);
+  assert.deepEqual(output.dns["proxy-server-nameserver"], ["223.5.5.5", "119.29.29.29", "https://223.5.5.5/dns-query"]);
+  assert.deepEqual(output.dns.nameserver, ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29"]);
+  assert.ok(output.dns["fake-ip-filter"].includes("*.custom.internal"));
+  assert.ok(!output.dns["fake-ip-filter"].includes("rule-set:stale-provider"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamserver.net"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.cm.steampowered.com"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
+  assert.equal(output.dns["nameserver-policy"]["+.corp.example"], "10.0.0.53");
+  assert.ok(!("rule-set:stale-cn" in output.dns["nameserver-policy"]));
+  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:private-domain"], ["system"]);
+
+  for (const key of Object.keys(output.dns["nameserver-policy"])) {
+    if (!key.startsWith("rule-set:")) {
+      continue;
+    }
+    for (const providerName of key.slice("rule-set:".length).split(",")) {
+      assert.ok(providerNames.has(providerName), `DNS policy references missing provider: ${providerName}`);
+      assert.equal(providers[providerName].behavior, "domain", `DNS policy requires domain behavior: ${providerName}`);
+    }
+  }
+}
+
+function assertProxyGroups(groups) {
+  const groupNames = new Set(groups.map((group) => group.name));
+  const autoTestedGroups = new Set(["自动测速", "香港节点", "台湾节点", "日本节点", "新加坡节点", "美国节点"]);
+
+  assert.ok(groupNames.has("自动测速"), "auto url-test group must exist");
+  assert.ok(groupNames.has("Telegram"), "Telegram group must exist");
+
+  for (const group of groups) {
+    const expectedType = autoTestedGroups.has(group.name) ? "url-test" : "select";
+    assert.equal(group.type, expectedType, `unexpected group type for ${group.name}`);
+    assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"), `missing icon: ${group.name}`);
+    assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
+    assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
+  }
+
+  const aiGroup = groups.find((group) => group.name === "AI 服务");
+  const youtubeGroup = groups.find((group) => group.name === "YouTube");
+  const telegramGroup = groups.find((group) => group.name === "Telegram");
+  const steamGroup = groups.find((group) => group.name === "Steam");
+  assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
+  assert.deepEqual(telegramGroup.proxies, youtubeGroup.proxies);
+  assert.ok(aiGroup.proxies.includes("自动测速"));
+  assert.ok(aiGroup.proxies.includes("香港节点"));
+  assert.equal(steamGroup.proxies[0], "主代理");
+  assert.equal(steamGroup.proxies[1], "DIRECT");
+}
+
+function assertRules(rules, groups, providers) {
+  const groupNames = new Set(groups.map((group) => group.name));
+  const providerNames = new Set(Object.keys(providers));
+  const builtInTargets = new Set(["DIRECT", "REJECT", "REJECT-DROP"]);
+
+  for (const rule of rules) {
+    const parts = rule.split(",");
+    if (parts[0] === "RULE-SET") {
+      assert.ok(providerNames.has(parts[1]), `unregistered rule-set: ${parts[1]}`);
+      assert.ok(groupNames.has(parts[2]) || builtInTargets.has(parts[2]), `unknown target: ${parts[2]}`);
+    }
+  }
+
+  const indexOfRule = (name) => rules.findIndex((rule) => rule.startsWith(`RULE-SET,${name},`));
+  assert.ok(indexOfRule("custom-direct") < indexOfRule("ads-awavenue"));
+  assert.ok(indexOfRule("ads-awavenue") < indexOfRule("ai"));
+  assert.ok(indexOfRule("ai") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("ai") < indexOfRule("microsoft"));
+  assert.ok(indexOfRule("youtube") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("telegram-domain") >= 0 && indexOfRule("telegram-domain") < indexOfRule("cn-domain"));
+  assert.ok(rules.includes("RULE-SET,telegram-ip,Telegram,no-resolve"));
+  assert.ok(indexOfRule("google-play-cn") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("apple-cn") < indexOfRule("apple"));
+  assert.ok(indexOfRule("microsoft-cn") < indexOfRule("microsoft"));
+  const steamUserContentIdx = rules.indexOf("DOMAIN-SUFFIX,steamusercontent.com,Steam");
+  assert.ok(steamUserContentIdx >= 0 && steamUserContentIdx < indexOfRule("steam-cn"));
+  assert.ok(indexOfRule("steam-cn") < indexOfRule("steam"));
+  assert.ok(indexOfRule("steam") < indexOfRule("cn-domain"));
+  assert.ok(indexOfRule("cn-domain") < indexOfRule("cn-ip"));
+  assert.equal(rules[rules.length - 1], "MATCH,主代理");
+}
+
 test("standard subscription produces valid groups, providers, rule order, and merged DNS", () => {
   const main = loadMainFunction();
   const input = {
@@ -95,82 +184,9 @@ test("standard subscription produces valid groups, providers, rule order, and me
   };
 
   const output = main(input);
-  const groups = output["proxy-groups"];
-  const providers = output["rule-providers"];
-  const rules = output.rules;
-
-  assert.deepEqual(output.hosts, { "node.example.local": "10.0.0.2" });
-  assert.equal(output.dns.listen, "0.0.0.0:1053");
-  assert.equal(output.dns["respect-rules"], false);
-  assert.deepEqual(output.dns["proxy-server-nameserver"], ["223.5.5.5", "119.29.29.29", "https://223.5.5.5/dns-query"]);
-  assert.deepEqual(output.dns.nameserver, ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]);
-  assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29"]);
-  assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29"]);
-  assert.ok(output.dns["fake-ip-filter"].includes("*.custom.internal"));
-  assert.ok(!output.dns["fake-ip-filter"].includes("rule-set:stale-provider"));
-  assert.equal(output.dns["nameserver-policy"]["+.corp.example"], "10.0.0.53");
-  assert.ok(!("rule-set:stale-cn" in output.dns["nameserver-policy"]));
-  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:private-domain"], ["system"]);
-
-  const groupNames = new Set(groups.map((group) => group.name));
-  const providerNames = new Set(Object.keys(providers));
-  const builtInTargets = new Set(["DIRECT", "REJECT", "REJECT-DROP"]);
-
-  assert.ok(!groupNames.has("自动测速"), "auto url-test group must not exist");
-
-  for (const group of groups) {
-    assert.equal(group.type, "select", `all groups must be manual select: ${group.name}`);
-    assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"), `missing icon: ${group.name}`);
-    assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
-    assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
-    assert.ok(!group.proxies.includes("自动测速"), `dangling 自动测速 reference in ${group.name}`);
-  }
-
-  const aiGroup = groups.find((group) => group.name === "AI 服务");
-  const youtubeGroup = groups.find((group) => group.name === "YouTube");
-  const steamGroup = groups.find((group) => group.name === "Steam");
-  assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
-  assert.ok(aiGroup.proxies.includes("香港节点"));
-  assert.equal(steamGroup.proxies[0], "主代理");
-  assert.equal(steamGroup.proxies[1], "DIRECT");
-
-  assert.ok(output.dns["fake-ip-filter"].includes("+.steamserver.net"));
-  assert.ok(output.dns["fake-ip-filter"].includes("+.cm.steampowered.com"));
-  assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
-
-  for (const rule of rules) {
-    const parts = rule.split(",");
-    if (parts[0] === "RULE-SET") {
-      assert.ok(providerNames.has(parts[1]), `unregistered rule-set: ${parts[1]}`);
-      assert.ok(groupNames.has(parts[2]) || builtInTargets.has(parts[2]), `unknown target: ${parts[2]}`);
-    }
-  }
-
-  const indexOfRule = (name) => rules.findIndex((rule) => rule.startsWith(`RULE-SET,${name},`));
-  assert.ok(indexOfRule("custom-direct") < indexOfRule("ads-awavenue"));
-  assert.ok(indexOfRule("ads-awavenue") < indexOfRule("ai"));
-  assert.ok(indexOfRule("ai") < indexOfRule("google-domain"));
-  assert.ok(indexOfRule("ai") < indexOfRule("microsoft"));
-  assert.ok(indexOfRule("youtube") < indexOfRule("google-domain"));
-  assert.ok(indexOfRule("google-play-cn") < indexOfRule("google-domain"));
-  assert.ok(indexOfRule("apple-cn") < indexOfRule("apple"));
-  assert.ok(indexOfRule("microsoft-cn") < indexOfRule("microsoft"));
-  const steamUserContentIdx = rules.indexOf("DOMAIN-SUFFIX,steamusercontent.com,Steam");
-  assert.ok(steamUserContentIdx >= 0 && steamUserContentIdx < indexOfRule("steam-cn"));
-  assert.ok(indexOfRule("steam-cn") < indexOfRule("steam"));
-  assert.ok(indexOfRule("steam") < indexOfRule("cn-domain"));
-  assert.ok(indexOfRule("cn-domain") < indexOfRule("cn-ip"));
-  assert.equal(rules[rules.length - 1], "MATCH,主代理");
-
-  for (const key of Object.keys(output.dns["nameserver-policy"])) {
-    if (!key.startsWith("rule-set:")) {
-      continue;
-    }
-    for (const providerName of key.slice("rule-set:".length).split(",")) {
-      assert.ok(providerNames.has(providerName), `DNS policy references missing provider: ${providerName}`);
-      assert.equal(providers[providerName].behavior, "domain", `DNS policy requires domain behavior: ${providerName}`);
-    }
-  }
+  assertDnsConfig(output, output["rule-providers"]);
+  assertProxyGroups(output["proxy-groups"]);
+  assertRules(output.rules, output["proxy-groups"], output["rule-providers"]);
 });
 
 test("proxy-providers subscription generates include-all fallback groups with icons", () => {
@@ -181,9 +197,10 @@ test("proxy-providers subscription generates include-all fallback groups with ic
     },
   });
 
-  assert.equal(output["proxy-groups"].length, 9);
+  assert.equal(output["proxy-groups"].length, 11);
   for (const group of output["proxy-groups"]) {
-    assert.equal(group.type, "select");
+    const expectedType = group.name === "自动测速" ? "url-test" : "select";
+    assert.equal(group.type, expectedType);
     assert.ok(typeof group.icon === "string" && group.icon.startsWith("https://"));
     const hasExplicitProxies = Array.isArray(group.proxies) && group.proxies.length > 0;
     assert.ok(hasExplicitProxies || group["include-all"] === true, `empty node source: ${group.name}`);
