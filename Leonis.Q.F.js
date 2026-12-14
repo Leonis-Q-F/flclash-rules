@@ -242,13 +242,14 @@ function buildRules() {
 
 function buildDnsConfig(upstreamDns) {
   const upstream = isPlainObject(upstreamDns) ? upstreamDns : {};
+  const bootstrapIps = ["223.5.5.5", "119.29.29.29"];
   const domesticDoh = [
     "https://223.5.5.5/dns-query",
     "https://1.12.12.12/dns-query",
   ];
   const remoteDoh = [
-    "https://1.1.1.1/dns-query",
-    "https://8.8.8.8/dns-query",
+    "https://1.1.1.1/dns-query#主代理",
+    "https://8.8.8.8/dns-query#主代理",
   ];
 
   const baseFakeIpFilter = [
@@ -270,6 +271,8 @@ function buildDnsConfig(upstreamDns) {
 
   const basePolicy = {
     "rule-set:private-domain": ["system"],
+    "leonis-q-f.github.io": bootstrapIps,
+    "fastly.jsdelivr.net": bootstrapIps,
     "rule-set:cn-domain,google-play-cn,apple-cn,microsoft-cn,steam-cn": domesticDoh,
   };
 
@@ -280,10 +283,10 @@ function buildDnsConfig(upstreamDns) {
     "fake-ip-range": "198.18.0.1/16",
     "fake-ip-filter-mode": "blacklist",
     "fake-ip-filter": dedupe([...baseFakeIpFilter, ...extractUpstreamFakeIpFilter(upstream["fake-ip-filter"])]),
-    "respect-rules": true,
-    "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-    // 配合 respect-rules 避免解析代理节点自身域名时形成循环依赖
-    "proxy-server-nameserver": dedupe([...domesticDoh, ...extractStringList(upstream["proxy-server-nameserver"])]),
+    // 关闭全局 respect-rules，仅在海外 nameserver 显式指定 #主代理，避免解析节点域名与冷启动拉取规则集时发生死锁
+    "respect-rules": false,
+    "default-nameserver": bootstrapIps,
+    "proxy-server-nameserver": [...bootstrapIps, "https://223.5.5.5/dns-query"],
     "direct-nameserver": domesticDoh,
     nameserver: remoteDoh,
     "nameserver-policy": {

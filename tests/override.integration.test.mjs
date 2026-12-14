@@ -101,6 +101,11 @@ test("standard subscription produces valid groups, providers, rule order, and me
 
   assert.deepEqual(output.hosts, { "node.example.local": "10.0.0.2" });
   assert.equal(output.dns.listen, "0.0.0.0:1053");
+  assert.equal(output.dns["respect-rules"], false);
+  assert.deepEqual(output.dns["proxy-server-nameserver"], ["223.5.5.5", "119.29.29.29", "https://223.5.5.5/dns-query"]);
+  assert.deepEqual(output.dns.nameserver, ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29"]);
   assert.ok(output.dns["fake-ip-filter"].includes("*.custom.internal"));
   assert.ok(!output.dns["fake-ip-filter"].includes("rule-set:stale-provider"));
   assert.equal(output.dns["nameserver-policy"]["+.corp.example"], "10.0.0.53");
