@@ -78,7 +78,7 @@ function buildDnsConfig(config) {
   return {
     ...upstream,
     enable: true,
-    ipv6: false,
+    ipv6: typeof upstream.ipv6 === "boolean" ? upstream.ipv6 : true,
     "use-hosts": true,
     "use-system-hosts": true,
     "cache-algorithm": "arc",

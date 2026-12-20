@@ -62,6 +62,7 @@ test("DNS-only override preserves subscription routing and prevents plaintext DN
   assert.deepEqual(output.rules, input.rules);
   assert.deepEqual(output["proxy-groups"], input["proxy-groups"]);
   assert.equal(output.dns.enable, true);
+  assert.equal(output.dns.ipv6, true);
   assert.equal(output.dns["enhanced-mode"], "fake-ip");
   assert.equal(output.dns["respect-rules"], false);
   assert.deepEqual(output.dns.nameserver, [
@@ -78,6 +79,13 @@ test("DNS-only override preserves subscription routing and prevents plaintext DN
   assert.ok(output.dns["fake-ip-filter"].includes("custom.internal"));
   assert.ok(output.dns["fake-ip-filter"].includes("*.lan"));
   assert.ok(!output.dns.nameserver.some((value) => /^https?:\/\/[^#]+$/.test(value) && !value.includes("#")));
+});
+
+test("DNS-only override preserves an explicit IPv6 subscription setting", () => {
+  const main = loadMainFunction();
+  const output = main({ dns: { ipv6: false }, rules: ["MATCH,DIRECT"] });
+  assert.equal(output.dns.ipv6, false);
+  assert.deepEqual(output.rules, ["MATCH,DIRECT"]);
 });
 
 test("DNS-only override works without proxy groups", () => {
