@@ -216,7 +216,7 @@ function buildProviderFallbackGroups() {
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT", "自动测速", "故障转移"], "include-all": true },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
-    { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["REJECT-DROP", "REJECT", "PASS"] },
+    { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["PASS", "REJECT-DROP", "REJECT"] },
     { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
   ];
 }
@@ -273,7 +273,7 @@ function buildProxyGroups(classified, hasProxyProviders) {
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: steamCandidates },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: directFirstCandidates },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: directFirstCandidates },
-    { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["REJECT-DROP", "REJECT", "PASS"] },
+    { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["PASS", "REJECT-DROP", "REJECT"] },
     { name: "广告拦截", icon: ICONS.adBlock, type: "select", proxies: ["REJECT", "REJECT-DROP", "DIRECT", "主代理"] },
   ];
 
