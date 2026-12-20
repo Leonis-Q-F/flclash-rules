@@ -143,7 +143,7 @@ function assertProxyGroups(groups) {
   assert.ok(!autoGroup.proxies.includes("🇺🇸 住宅落地 01"));
   assert.ok(!frontGroup.proxies.includes("🇺🇸 住宅落地 01"));
   assert.deepEqual(landingGroup.proxies, ["🇺🇸 住宅落地 01"]);
-  assert.deepEqual(quicGroup.proxies, ["REJECT-DROP", "REJECT", "PASS"]);
+  assert.deepEqual(quicGroup.proxies, ["PASS", "REJECT-DROP", "REJECT"]);
   assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
   assert.equal(steamGroup.proxies[0], "主代理");
   assert.equal(steamGroup.proxies[1], "DIRECT");
