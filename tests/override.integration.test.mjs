@@ -43,17 +43,27 @@ test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () =>
   }
 });
 
-test("DNS-only override preserves subscription routing and prevents plaintext DNS", () => {
+test("DNS-only override uses domestic-first DoH with lazy GeoIP fallback and inherits private entry DNS", () => {
   const main = loadMainFunction();
   const input = {
     mode: "Rule",
     rules: ["DOMAIN-SUFFIX,example.com,DIRECT", "MATCH,🔰 选择节点"],
-    "proxy-groups": [{ name: "🔰 选择节点", type: "select", proxies: ["节点A", "DIRECT"] }],
+    "proxy-groups": [
+      { name: "广告拦截", type: "select", proxies: ["REJECT", "DIRECT"] },
+      { name: "🔰 选择节点", type: "select", proxies: ["♻️ 自动选择", "节点A", "DIRECT"] },
+      { name: "♻️ 自动选择", type: "url-test", proxies: ["节点A", "节点B"] },
+    ],
     dns: {
       enable: false,
-      nameserver: ["8.8.8.8"],
+      nameserver: ["114.114.114.114"],
       "fake-ip-filter": ["custom.internal"],
-      "nameserver-policy": { "+.example.com": ["system"] },
+      "nameserver-policy": {
+        "+.private-entry.invalid": "tcp://dns.private-entry.invalid:8080",
+        "rule-set:upstream-cn": ["223.5.5.5"],
+      },
+      "proxy-server-nameserver-policy": {
+        "+.override-entry.invalid": "223.5.5.5",
+      },
       listen: "127.0.0.1:1053",
     },
   };
@@ -63,22 +73,65 @@ test("DNS-only override preserves subscription routing and prevents plaintext DN
   assert.deepEqual(output["proxy-groups"], input["proxy-groups"]);
   assert.equal(output.dns.enable, true);
   assert.equal(output.dns.ipv6, true);
+  assert.equal(output.dns["use-hosts"], true);
+  assert.equal(output.dns["use-system-hosts"], true);
+  assert.equal(output.dns["cache-algorithm"], "arc");
   assert.equal(output.dns["enhanced-mode"], "fake-ip");
   assert.equal(output.dns["respect-rules"], false);
-  assert.deepEqual(output.dns.nameserver, [
-    "https://1.1.1.1/dns-query#🔰 选择节点",
-    "https://8.8.8.8/dns-query#🔰 选择节点",
-  ]);
-  assert.deepEqual(output.dns["direct-nameserver"], output.dns.nameserver);
-  assert.deepEqual(output.dns["proxy-server-nameserver"], [
+  assert.equal(output.dns.listen, "127.0.0.1:1053");
+
+  const domesticDoh = [
     "https://223.5.5.5/dns-query",
     "https://223.6.6.6/dns-query",
     "https://1.12.12.12/dns-query",
+  ];
+  assert.deepEqual(output.dns.nameserver, domesticDoh);
+  assert.deepEqual(output.dns["direct-nameserver"], domesticDoh);
+  assert.deepEqual(output.dns["proxy-server-nameserver"], domesticDoh);
+  assert.deepEqual(output.dns.fallback, [
+    "https://1.1.1.1/dns-query#♻️ 自动选择",
+    "https://8.8.8.8/dns-query#♻️ 自动选择",
   ]);
-  assert.deepEqual(output.dns["nameserver-policy"], {});
+  assert.equal(output.dns["fallback-lazy-query"], true);
+  assert.deepEqual(output.dns["fallback-filter"], {
+    geoip: true,
+    "geoip-code": "CN",
+    ipcidr: ["240.0.0.0/4", "0.0.0.0/32"],
+  });
+
+  assert.equal(
+    output.dns["nameserver-policy"]["+.private-entry.invalid"],
+    "tcp://dns.private-entry.invalid:8080"
+  );
+  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:upstream-cn"], ["223.5.5.5"]);
+  assert.equal(
+    output.dns["proxy-server-nameserver-policy"]["+.private-entry.invalid"],
+    "tcp://dns.private-entry.invalid:8080"
+  );
+  assert.equal(output.dns["proxy-server-nameserver-policy"]["+.override-entry.invalid"], "223.5.5.5");
+  assert.ok(!("rule-set:upstream-cn" in output.dns["proxy-server-nameserver-policy"]));
+
   assert.ok(output.dns["fake-ip-filter"].includes("custom.internal"));
   assert.ok(output.dns["fake-ip-filter"].includes("*.lan"));
-  assert.ok(!output.dns.nameserver.some((value) => /^https?:\/\/[^#]+$/.test(value) && !value.includes("#")));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
+});
+
+test("DNS-only override skips adblock groups when selecting fallback proxy group", () => {
+  const main = loadMainFunction();
+  const output = main({
+    "proxy-groups": [
+      { name: "广告拦截", type: "select", proxies: ["REJECT", "DIRECT"] },
+      { name: "全球直连", type: "select", proxies: ["DIRECT"] },
+      { name: "海外出口", type: "smart", proxies: ["节点A", "节点B"] },
+    ],
+    dns: {},
+  });
+
+  assert.deepEqual(output.dns.fallback, [
+    "https://1.1.1.1/dns-query#海外出口",
+    "https://8.8.8.8/dns-query#海外出口",
+  ]);
+  assert.equal(output.dns["proxy-server-nameserver-policy"], undefined);
 });
 
 test("DNS-only override preserves an explicit IPv6 subscription setting", () => {
@@ -93,8 +146,13 @@ test("DNS-only override works without proxy groups", () => {
   const output = main({ rules: ["MATCH,DIRECT"], dns: {} });
   assert.deepEqual(output.rules, ["MATCH,DIRECT"]);
   assert.deepEqual(output.dns.nameserver, [
+    "https://223.5.5.5/dns-query",
+    "https://223.6.6.6/dns-query",
+    "https://1.12.12.12/dns-query",
+  ]);
+  assert.deepEqual(output.dns["direct-nameserver"], output.dns.nameserver);
+  assert.deepEqual(output.dns.fallback, [
     "https://1.1.1.1/dns-query",
     "https://8.8.8.8/dns-query",
   ]);
-  assert.deepEqual(output.dns["direct-nameserver"], output.dns.nameserver);
 });

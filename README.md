@@ -1,56 +1,31 @@
 # flclash-rules
 
-面向 FlClash（Mihomo 内核）的自托管分流覆写脚本与个人云同步规则集。
+面向 FlClash（Concord / Mihomo 内核）的自托管轻量级纯 DNS 覆写脚本。
 
 ## 目录结构
 
-| 路径 | 用途 | 更新周期 |
-| :--- | :--- | :--- |
-| `Leonis.Q.F.js` | FlClash JavaScript 覆写主脚本 | 修改策略组或规则结构时重新导入 |
-| `rules/direct.txt` | 个人强制直连规则 | FlClash 每 1 小时自动拉取 |
-| `rules/ai.txt` | 个人 AI 服务补充规则 | FlClash 每 1 小时自动拉取 |
-| `rules/proxy.txt` | 个人强制代理规则 | FlClash 每 1 小时自动拉取 |
-| `rules/reject.txt` | 个人手动广告拦截规则 | FlClash 每 1 小时自动拉取 |
-| `icons/*.png` | 自托管策略组图标（随 GitHub Pages 发布） | 与脚本同步托管，无第三方图标 CDN 依赖 |
-| `tests/` | 集成测试与远程链接端到端验证 | 每次推送由 GitHub Actions 自动执行 |
+| 路径 | 用途 |
+| :--- | :--- |
+| `Leonis.Q.F.js` | FlClash JavaScript 纯 DNS 覆写主脚本（保留订阅原有的策略组与分流规则） |
+| `tests/` | 集成测试与线上发布一致性端到端验证 |
 
 ## 在 FlClash 中使用
 
-1. 打开 FlClash，进入 **工具 → 进阶配置 → 脚本**，选择 **从 URL 导入** 并填入以下链接（二选一）：
-   - GitHub Pages（推荐，推送后自动发布即时生效，无分支缓存延迟）：
-     `https://leonis-q-f.github.io/flclash-rules/Leonis.Q.F.js`
-   - GitHub Raw（备用，约有 5 分钟分支缓存）：
-     `https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/Leonis.Q.F.js`
+1. 打开 FlClash，进入 **工具 → 进阶配置 → 脚本**，选择 **从 URL 导入** 并填入以下链接：
+   - GitHub Pages（推荐，推送后自动发布即时生效）：
+     https://leonis-q-f.github.io/flclash-rules/Leonis.Q.F.js
+   - GitHub Raw（备用）：
+     https://raw.githubusercontent.com/Leonis-Q-F/flclash-rules/main/Leonis.Q.F.js
 2. 在 **配置** 页面打开对应订阅的 **覆写** 设置，切换为 **脚本模式** 并选中已导入的脚本。
-3. 进入 FlClash 的 **DNS 设置**，关闭 **覆写 DNS** 开关，使脚本中的 DNS 策略完整生效。
+3. 开启 FlClash 的 **TUN 模式**，取消界面中所有 **DNS 覆写** 勾选项并关闭 **追加系统 DNS**，由脚本统一接管 DNS 配置。
 
-## 策略组说明
+## 脚本设计说明
 
-- `自动测速` 及含 2 个及以上节点的地区组采用 `url-test` 模式（每 300 秒测速、容差 80ms、校验 `expected-status: 204`），自动选择延迟最低的真可用节点；单节点地区自动降级为 `select`；`故障转移` 采用 `fallback` 模式提供按序容灾切换。
-- 当订阅包含带 `dialer-proxy` 的链式代理节点时，自动生成 `落地节点` 与 `前置代理` 组并避免链式循环；自动隔离 `tailscale` 等非常规出站类型。
-- `QUIC 策略` 位于国内直连规则之后、海外业务规则之前，默认使用 `REJECT-DROP` 使海外 HTTP/3（UDP 443）即时回落至 TCP 以规避 UDP 限速与丢包，同时保留国内直连站点的原生 HTTP/3；若节点 UDP 质量良好，可在面板中一键切换为 `PASS` 放行。
-- DNS 配置启用 `cache-algorithm: arc`、`use-hosts: true`、`use-system-hosts: true` 与 `profile` 状态持久化；自动将上游 `nameserver-policy` 与 `proxy-server-nameserver-policy` 同时继承至 `proxy-server-nameserver-policy`；海外 `nameserver` 显式绑定 `#自动测速`，与 `主代理` 手动切换解耦。
-- `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。
-- `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`、`steamcontent.com`）固定直连、跳过 Fake-IP 并走国内 DoH 解析，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
-
-## 多设备规则云同步
-
-FlClash 导入远程 JS 脚本后会以静态本地副本保存，不自动更新脚本本体；通过 `rule-providers` 挂载的 `rules/*.txt` 则由 Mihomo 内核按定时周期自动拉取。
-
-日常新增或调整分流域名时，直接在 GitHub 网页或本地仓库编辑对应文件并推送至 `main` 分支：
-
-- 强制直连或放行误拦截域名：编辑 `rules/direct.txt`
-- 补充 AI 服务域名：编辑 `rules/ai.txt`
-- 强制走主代理的域名：编辑 `rules/proxy.txt`
-- 补充广告拦截域名：编辑 `rules/reject.txt`
-
-推送至 `main` 后，GitHub Actions 会自动执行 ESLint 静态检查与集成测试，通过后自动发布至 GitHub Pages 并执行线上文件内容一致性校验，各设备 FlClash 会在下次规则更新周期内自动同步最新规则。
-
-### 规则编写约定
-
-- 每行一条 Mihomo `classical` 格式规则，例如 `DOMAIN,example.com` 或 `DOMAIN-SUFFIX,example.com`。
-- 写入 `IP-CIDR`、`IP-CIDR6` 或 `IP-ASN` 时必须附加 `,no-resolve`。
-- Mihomo 要求每个远程规则集文件至少包含一条有效规则，因此空文件默认保留一条 RFC 2606 保留域名占位（`*.invalid`）；添加个人规则后可删除占位行。
+- **保留订阅分流**：仅覆写 `config.dns`，不修改订阅自带的 `proxies`、`proxy-groups`、`rules` 与 `rule-providers`。
+- **国内优先 + 延迟回落**：`nameserver`、`direct-nameserver` 与 `proxy-server-nameserver` 统一采用国内纯 IP DoH（`223.5.5.5`、`223.6.6.6`、`1.12.12.12`），保障国内常规站点、冷门站点与双线 CDN 获得就近国内 IP。
+- **海外加密回落与 Concord 兼容**：`fallback` 使用 Cloudflare / Google DoH 并自动绑定订阅中的自动测速或主代理组（优先匹配 `自动测速` / `自动选择` / `主代理` / `选择节点` 等）；启用 `fallback-lazy-query: true` 并显式声明 `fallback-filter`（`geoip: true, geoip-code: CN` 与保留污染段），兼顾 FlClash `v0.9.6`（Concord）与 Mihomo 行为一致。
+- **兼容私有入口 DNS 订阅**：自动保留上游 `nameserver-policy`，并将其中的域名项合并继承至 `proxy-server-nameserver-policy`，避免依赖私有入口 DNS 解析节点的订阅出现节点连接失败。
+- **IPv6 与 Fake-IP**：保留上游显式声明的 `dns.ipv6` 设置（未声明时默认 `true`）；启用 `enhanced-mode: fake-ip`、`cache-algorithm: arc`、`use-hosts: true` 与 `use-system-hosts: true`，内置常见局域网、NTP、STUN、QQ 本地登录、Apple 系统更新与 Steam 下载直连域名排除项。
 
 ## 本地验证
 

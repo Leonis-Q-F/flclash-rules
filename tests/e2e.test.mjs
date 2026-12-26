@@ -26,7 +26,7 @@ async function fetchWithTimeout(url) {
   });
 }
 
-test("DNS-only override preserves routing and uses encrypted DNS", () => {
+test("DNS-only override preserves routing and uses domestic-first DoH with lazy GeoIP fallback", () => {
   const source = fs.readFileSync(OVERRIDE_PATH, "utf8");
   const main = loadMainFunction(source);
   const input = {
@@ -41,10 +41,13 @@ test("DNS-only override preserves routing and uses encrypted DNS", () => {
   assert.equal(output.dns.enable, true);
   assert.equal(output.dns["enhanced-mode"], "fake-ip");
   assert.equal(output.dns["respect-rules"], false);
-  assert.ok(output.dns.nameserver.every((value) => value.startsWith("https://") && value.includes("#🔰 选择节点")));
-  assert.ok(output.dns["direct-nameserver"].every((value) => value.startsWith("https://") && value.includes("#🔰 选择节点")));
-  assert.ok(output.dns["proxy-server-nameserver"].every((value) => value.startsWith("https://")));
-  assert.equal(Object.keys(output.dns["nameserver-policy"]).length, 0);
+  assert.ok(output.dns.nameserver.every((value) => value.startsWith("https://")));
+  assert.deepEqual(output.dns["direct-nameserver"], output.dns.nameserver);
+  assert.deepEqual(output.dns["proxy-server-nameserver"], output.dns.nameserver);
+  assert.ok(output.dns.fallback.every((value) => value.startsWith("https://") && value.includes("#🔰 选择节点")));
+  assert.equal(output.dns["fallback-lazy-query"], true);
+  assert.equal(output.dns["fallback-filter"].geoip, true);
+  assert.equal(output.dns["fallback-filter"]["geoip-code"], "CN");
 });
 
 test("remote Leonis.Q.F.js override script matches local repository file", async () => {
