@@ -3,10 +3,6 @@ const SELF_REPO_BASE = "https://leonis-q-f.github.io/flclash-rules";
 const META_RULES_BASE = `${CDN_BASE_URL}/MetaCubeX/meta-rules-dat@meta/geo`;
 const ICON_BASE_URL = `${SELF_REPO_BASE}/icons`;
 
-const HEALTH_CHECK_URL = "https://www.gstatic.com/generate_204";
-const HEALTH_CHECK_INTERVAL = 300;
-const HEALTH_CHECK_TOLERANCE = 80;
-const HEALTH_CHECK_EXPECTED_STATUS = "204";
 const CUSTOM_RULE_UPDATE_INTERVAL = 3600;
 const PUBLIC_RULE_UPDATE_INTERVAL = 86400;
 
@@ -15,8 +11,6 @@ const NON_PROXY_TYPES = new Set(["direct", "reject", "reject-drop", "pass", "com
 
 const ICONS = {
   main: `${ICON_BASE_URL}/Proxy.png`,
-  auto: `${ICON_BASE_URL}/Auto.png`,
-  fallback: `${ICON_BASE_URL}/Available_1.png`,
   frontProxy: `${ICON_BASE_URL}/Area.png`,
   landing: `${ICON_BASE_URL}/Airport.png`,
   ai: `${ICON_BASE_URL}/ChatGPT.png`,
@@ -109,33 +103,6 @@ function extractUpstreamPolicyEntries(value) {
   return result;
 }
 
-function createUrlTestGroup(name, icon, proxies) {
-  return {
-    name,
-    icon,
-    type: "url-test",
-    url: HEALTH_CHECK_URL,
-    interval: HEALTH_CHECK_INTERVAL,
-    tolerance: HEALTH_CHECK_TOLERANCE,
-    "expected-status": HEALTH_CHECK_EXPECTED_STATUS,
-    lazy: true,
-    proxies,
-  };
-}
-
-function createFallbackGroup(name, icon, proxies) {
-  return {
-    name,
-    icon,
-    type: "fallback",
-    url: HEALTH_CHECK_URL,
-    interval: HEALTH_CHECK_INTERVAL,
-    "expected-status": HEALTH_CHECK_EXPECTED_STATUS,
-    lazy: true,
-    proxies,
-  };
-}
-
 function isRoutableProxy(proxy) {
   if (!proxy || typeof proxy.name !== "string" || proxy.name.length === 0) {
     return false;
@@ -181,12 +148,7 @@ function buildRegionGroups(proxyNames, definitions) {
       continue;
     }
     matched.forEach((name) => assigned.add(name));
-    // 单个节点的地区无需定时测速探测，直接生成 select 组减少后台开销
-    if (matched.length === 1) {
-      groups.push({ name: def.name, icon: def.icon, type: "select", proxies: matched });
-      continue;
-    }
-    groups.push(createUrlTestGroup(def.name, def.icon, matched));
+    groups.push({ name: def.name, icon: def.icon, type: "select", proxies: matched });
   }
 
   const remaining = proxyNames.filter((name) => !assigned.has(name));
@@ -204,15 +166,13 @@ function buildRegionGroups(proxyNames, definitions) {
 
 function buildProviderFallbackGroups() {
   return [
-    { name: "主代理", icon: ICONS.main, type: "select", proxies: ["自动测速", "故障转移", "DIRECT"], "include-all": true },
-    { name: "自动测速", icon: ICONS.auto, type: "url-test", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, tolerance: HEALTH_CHECK_TOLERANCE, "expected-status": HEALTH_CHECK_EXPECTED_STATUS, lazy: true, "include-all": true },
-    { name: "故障转移", icon: ICONS.fallback, type: "fallback", url: HEALTH_CHECK_URL, interval: HEALTH_CHECK_INTERVAL, "expected-status": HEALTH_CHECK_EXPECTED_STATUS, lazy: true, "include-all": true },
-    { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
-    { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
-    { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
-    { name: "Telegram", icon: ICONS.telegram, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
-    { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理", "自动测速", "故障转移"], "include-all": true },
-    { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT", "自动测速", "故障转移"], "include-all": true },
+    { name: "主代理", icon: ICONS.main, type: "select", "include-all": true },
+    { name: "AI 服务", icon: ICONS.ai, type: "select", proxies: ["主代理"], "include-all": true },
+    { name: "YouTube", icon: ICONS.youtube, type: "select", proxies: ["主代理"], "include-all": true },
+    { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理"], "include-all": true },
+    { name: "Telegram", icon: ICONS.telegram, type: "select", proxies: ["主代理"], "include-all": true },
+    { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理"], "include-all": true },
+    { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT"], "include-all": true },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
     { name: "QUIC 策略", icon: ICONS.quic, type: "select", proxies: ["PASS", "REJECT-DROP", "REJECT"] },
@@ -236,7 +196,7 @@ function buildProxyGroups(classified, hasProxyProviders) {
       name: "前置代理",
       icon: ICONS.frontProxy,
       type: "select",
-      proxies: dedupe(["自动测速", "故障转移", ...regionNames, ...baseNames, "DIRECT"]),
+      proxies: dedupe([...regionNames, ...baseNames, "DIRECT"]),
     });
     extraGroups.push({
       name: "落地节点",
@@ -248,8 +208,8 @@ function buildProxyGroups(classified, hasProxyProviders) {
   }
 
   const allSelectableNodes = dedupe([...baseNames, ...landingNames]);
-  const proxyFirstCandidates = dedupe(["主代理", "自动测速", "故障转移", ...extraGroupNames, ...regionNames, ...allSelectableNodes]);
-  const steamCandidates = dedupe(["主代理", "DIRECT", "自动测速", "故障转移", ...extraGroupNames, ...regionNames, ...allSelectableNodes]);
+  const proxyFirstCandidates = dedupe(["主代理", ...extraGroupNames, ...regionNames, ...allSelectableNodes]);
+  const steamCandidates = dedupe(["主代理", "DIRECT", ...extraGroupNames, ...regionNames, ...allSelectableNodes]);
   const directFirstCandidates = dedupe(["DIRECT", "主代理", ...extraGroupNames, ...regionNames]);
 
   const coreGroups = [
@@ -257,10 +217,8 @@ function buildProxyGroups(classified, hasProxyProviders) {
       name: "主代理",
       icon: ICONS.main,
       type: "select",
-      proxies: dedupe(["自动测速", "故障转移", ...extraGroupNames, ...regionNames, ...allSelectableNodes, "DIRECT"]),
+      proxies: dedupe([...extraGroupNames, ...regionNames, ...allSelectableNodes, "DIRECT"]),
     },
-    createUrlTestGroup("自动测速", ICONS.auto, baseNames),
-    createFallbackGroup("故障转移", ICONS.fallback, baseNames),
   ];
 
   const serviceGroups = [
@@ -356,10 +314,9 @@ function buildDnsConfig(upstreamDns) {
     "https://223.6.6.6/dns-query",
     "https://1.12.12.12/dns-query",
   ];
-  // 绑定至自动测速组，避免主代理手动切高延迟节点或 DIRECT 影响海外 DNS 解析延迟与可用性
   const remoteDoh = [
-    "https://1.1.1.1/dns-query#自动测速",
-    "https://8.8.8.8/dns-query#自动测速",
+    "https://1.1.1.1/dns-query#主代理",
+    "https://8.8.8.8/dns-query#主代理",
   ];
 
   const baseFakeIpFilter = [
@@ -428,7 +385,7 @@ function buildDnsConfig(upstreamDns) {
     "fake-ip-range": "198.18.0.1/16",
     "fake-ip-filter-mode": "blacklist",
     "fake-ip-filter": dedupe([...baseFakeIpFilter, ...extractUpstreamFakeIpFilter(upstream["fake-ip-filter"])]),
-    // 关闭全局 respect-rules，仅在海外 fallback 显式指定 #自动测速，避免节点域名解析与冷启动死锁
+    // 关闭全局 respect-rules，仅在海外 fallback 显式指定 #主代理，避免节点域名解析与冷启动死锁
     "respect-rules": false,
     "default-nameserver": bootstrapIps,
     "proxy-server-nameserver": domesticDoh,

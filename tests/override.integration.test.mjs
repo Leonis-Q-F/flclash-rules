@@ -61,7 +61,7 @@ function assertDnsConfig(output, providers) {
   assert.deepEqual(output.dns["proxy-server-nameserver"], domesticDoh);
   assert.deepEqual(output.dns["direct-nameserver"], domesticDoh);
   assert.deepEqual(output.dns.nameserver, domesticDoh);
-  assert.deepEqual(output.dns.fallback, ["https://1.1.1.1/dns-query#自动测速", "https://8.8.8.8/dns-query#自动测速"]);
+  assert.deepEqual(output.dns.fallback, ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]);
   assert.equal(output.dns["fallback-lazy-query"], true);
   assert.deepEqual(output.dns["fallback-filter"], {
     geoip: true,
@@ -117,11 +117,9 @@ function assertValidSelfHostedIcon(iconUrl, groupName) {
 
 function assertProxyGroups(groups) {
   const groupNames = new Set(groups.map((group) => group.name));
-  // 台湾、新加坡、美国在测试样例中仅 1 个节点，应降级为 select；香港、日本有 2 个节点保持 url-test
-  const urlTestGroups = new Set(["自动测速", "香港节点", "日本节点"]);
 
-  assert.ok(groupNames.has("自动测速"));
-  assert.ok(groupNames.has("故障转移"));
+  assert.ok(!groupNames.has("自动测速"));
+  assert.ok(!groupNames.has("故障转移"));
   assert.ok(groupNames.has("QUIC 策略"));
   assert.ok(!groupNames.has("低倍率节点"));
   assert.ok(groupNames.has("落地节点"));
@@ -129,25 +127,17 @@ function assertProxyGroups(groups) {
   assert.ok(groupNames.has("Telegram"));
 
   for (const group of groups) {
-    let expectedType = "select";
-    if (urlTestGroups.has(group.name)) {
-      expectedType = "url-test";
-    } else if (group.name === "故障转移") {
-      expectedType = "fallback";
-    }
-    assert.equal(group.type, expectedType, `unexpected group type for ${group.name}`);
-    if (expectedType === "url-test" || expectedType === "fallback") {
-      assert.equal(group["expected-status"], "204", `missing expected-status: ${group.name}`);
-      assert.equal(group.lazy, true, `missing lazy: ${group.name}`);
-    }
+    assert.equal(group.type, "select", `unexpected group type for ${group.name}`);
     assertValidSelfHostedIcon(group.icon, group.name);
     assert.ok(Array.isArray(group.proxies) && group.proxies.length > 0, `empty proxies: ${group.name}`);
+    assert.ok(!group.proxies.includes("自动测速"), `removed auto group leaked into ${group.name}`);
+    assert.ok(!group.proxies.includes("故障转移"), `removed fallback group leaked into ${group.name}`);
     assert.ok(!group.proxies.includes("剩余流量：100GB"), `info node leaked into ${group.name}`);
     assert.ok(!group.proxies.includes("Tailscale 内网"), `tailscale node leaked into ${group.name}`);
     assert.ok(!group.proxies.includes("内部重匹配"), `rematch outbound leaked into ${group.name}`);
   }
 
-  const autoGroup = groups.find((group) => group.name === "自动测速");
+  const mainGroup = groups.find((group) => group.name === "主代理");
   const frontGroup = groups.find((group) => group.name === "前置代理");
   const landingGroup = groups.find((group) => group.name === "落地节点");
   const quicGroup = groups.find((group) => group.name === "QUIC 策略");
@@ -155,8 +145,7 @@ function assertProxyGroups(groups) {
   const youtubeGroup = groups.find((group) => group.name === "YouTube");
   const steamGroup = groups.find((group) => group.name === "Steam");
 
-  assert.equal(autoGroup.tolerance, 80);
-  assert.ok(!autoGroup.proxies.includes("🇺🇸 住宅落地 01"));
+  assert.notEqual(mainGroup.proxies[0], "DIRECT");
   assert.ok(!frontGroup.proxies.includes("🇺🇸 住宅落地 01"));
   assert.deepEqual(landingGroup.proxies, ["🇺🇸 住宅落地 01"]);
   assert.deepEqual(quicGroup.proxies, ["PASS", "REJECT-DROP", "REJECT"]);
@@ -280,7 +269,7 @@ test("plain subscription without landing nodes omits optional groups, empty poli
   assert.equal(output.dns["proxy-server-nameserver-policy"], undefined);
 });
 
-test("proxy-providers subscription generates include-all fallback groups with icons", () => {
+test("proxy-providers subscription generates include-all select groups with icons", () => {
   const main = loadMainFunction();
   const output = main({
     "proxy-providers": {
@@ -288,19 +277,16 @@ test("proxy-providers subscription generates include-all fallback groups with ic
     },
   });
 
-  assert.equal(output["proxy-groups"].length, 13);
+  assert.equal(output["proxy-groups"].length, 11);
   for (const group of output["proxy-groups"]) {
-    let expectedType = "select";
-    if (group.name === "自动测速") {
-      expectedType = "url-test";
-    } else if (group.name === "故障转移") {
-      expectedType = "fallback";
-    }
-    assert.equal(group.type, expectedType);
+    assert.equal(group.type, "select");
     assertValidSelfHostedIcon(group.icon, group.name);
     const hasExplicitProxies = Array.isArray(group.proxies) && group.proxies.length > 0;
     assert.ok(hasExplicitProxies || group["include-all"] === true, `empty node source: ${group.name}`);
   }
+  const mainGroup = output["proxy-groups"].find((group) => group.name === "主代理");
+  assert.equal(mainGroup["include-all"], true);
+  assert.equal(mainGroup.proxies, undefined);
 });
 
 test("empty subscription returns original config unchanged", () => {
