@@ -18,6 +18,7 @@ const ICONS = {
   netflix: `${ICON_BASE_URL}/Netflix.png`,
   telegram: `${ICON_BASE_URL}/Telegram.png`,
   google: `${ICON_BASE_URL}/Google_Search.png`,
+  github: `${ICON_BASE_URL}/GitHub.png`,
   steam: `${ICON_BASE_URL}/Steam.png`,
   apple: `${ICON_BASE_URL}/Apple_2.png`,
   microsoft: `${ICON_BASE_URL}/Microsoft.png`,
@@ -52,6 +53,8 @@ const RULE_PROVIDER_SPECS = [
   { name: "google-play-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google-play@cn.mrs`, path: "./ruleset/google-play-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google.mrs`, path: "./ruleset/google-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/google.mrs`, path: "./ruleset/google-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "github", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/github.mrs`, path: "./ruleset/github.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
+  { name: "onedrive", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/onedrive.mrs`, path: "./ruleset/onedrive.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "apple-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/apple@cn.mrs`, path: "./ruleset/apple-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "apple", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/apple.mrs`, path: "./ruleset/apple.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "microsoft-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/microsoft@cn.mrs`, path: "./ruleset/microsoft-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
@@ -172,6 +175,7 @@ function buildProviderFallbackGroups() {
     { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: ["主代理"], "include-all": true },
     { name: "Telegram", icon: ICONS.telegram, type: "select", proxies: ["主代理"], "include-all": true },
     { name: "Google", icon: ICONS.google, type: "select", proxies: ["主代理"], "include-all": true },
+    { name: "GitHub", icon: ICONS.github, type: "select", proxies: ["主代理"], "include-all": true },
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: ["主代理", "DIRECT"], "include-all": true },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: ["DIRECT", "主代理"], "include-all": true },
@@ -227,6 +231,7 @@ function buildProxyGroups(classified, hasProxyProviders) {
     { name: "Netflix", icon: ICONS.netflix, type: "select", proxies: proxyFirstCandidates },
     { name: "Telegram", icon: ICONS.telegram, type: "select", proxies: proxyFirstCandidates },
     { name: "Google", icon: ICONS.google, type: "select", proxies: proxyFirstCandidates },
+    { name: "GitHub", icon: ICONS.github, type: "select", proxies: proxyFirstCandidates },
     { name: "Steam", icon: ICONS.steam, type: "select", proxies: steamCandidates },
     { name: "Apple", icon: ICONS.apple, type: "select", proxies: directFirstCandidates },
     { name: "Microsoft", icon: ICONS.microsoft, type: "select", proxies: directFirstCandidates },
@@ -294,6 +299,10 @@ function buildRules() {
 
     "RULE-SET,google-domain,Google",
     "RULE-SET,google-ip,Google,no-resolve",
+
+    // geosite/microsoft 包含 github 与 onedrive 子集，必须置于 microsoft 之前避免落入默认 DIRECT，且置于 ai 之后以保留 Copilot 归属 AI 服务
+    "RULE-SET,github,GitHub",
+    "RULE-SET,onedrive,主代理",
 
     "RULE-SET,apple,Apple",
     "RULE-SET,microsoft,Microsoft",
@@ -372,7 +381,7 @@ function buildDnsConfig(upstreamDns) {
     "fastly.jsdelivr.net": bootstrapIps,
     // 国内规则集置于海外业务之前，保证 cn 与 ai/google 交集域名走国内 DoH；已知海外业务直走远程 DoH 免一次国内查询
     "rule-set:google-play-cn,cn-domain": domesticDoh,
-    "rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain": remoteDoh,
+    "rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive": remoteDoh,
   };
 
   const dnsConfig = {

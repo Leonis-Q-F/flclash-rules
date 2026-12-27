@@ -32,6 +32,7 @@
 - `QUIC 策略` 位于国内直连规则之后、海外业务规则之前，默认设为 `PASS` 放行不干扰国内与常规海外 HTTP/3；若遇到代理线路 UDP 限速或丢包，可在面板中一键切换为 `REJECT-DROP` 回落至 TCP。
 - DNS 采用轻量国内优先架构：`nameserver`、`direct-nameserver` 与 `proxy-server-nameserver` 默认走国内纯 IP DoH，未收录的国内冷门站、双线 CDN 与微信子域可直接获得国内就近 IP；已知海外业务通过 `nameserver-policy` 直连 `#主代理` 远程 DoH，其余海外域名在 `fallback-lazy-query: true` 与显式 `fallback-filter`（`geoip: true, geoip-code: CN`）下回落至 `#主代理` 远程 DoH；保留上游 `ipv6` 设置与私有 `proxy-server-nameserver-policy` 继承，启用 `cache-algorithm: arc`、`use-hosts: true`、`use-system-hosts: true` 与 `profile` 状态持久化。
 - 嗅探全局关闭 `override-destination: false`，仅用于识别域名辅助分流，避免改写微信、网银等国内 HTTPDNS 客户端选定的直连 IP。
+- `GitHub` 策略组挂载 `geosite/github.mrs`（默认走 `主代理`），连同 `onedrive` 置于 `ai` 之后、`microsoft` 之前，确保 Copilot 归属 `AI 服务`，同时防止 GitHub 与 OneDrive 落入默认直连的 `Microsoft` 分组。
 - `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。
 - `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`、`steamcontent.com`）固定直连、跳过 Fake-IP 并走国内 DoH 解析，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
 

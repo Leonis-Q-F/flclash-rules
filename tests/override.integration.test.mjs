@@ -71,11 +71,14 @@ function assertDnsConfig(output, providers) {
   assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
   assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
   assert.deepEqual(output.dns["nameserver-policy"]["rule-set:google-play-cn,cn-domain"], domesticDoh);
-  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain"], output.dns.fallback);
+  assert.deepEqual(
+    output.dns["nameserver-policy"]["rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive"],
+    output.dns.fallback
+  );
   const policyKeys = Object.keys(output.dns["nameserver-policy"]);
   assert.ok(
     policyKeys.indexOf("rule-set:google-play-cn,cn-domain") <
-      policyKeys.indexOf("rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain")
+      policyKeys.indexOf("rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive")
   );
   assert.equal(output.dns["proxy-server-nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
   assert.equal(output.dns["proxy-server-nameserver-policy"]["+.override-entry.invalid"], "223.5.5.5");
@@ -125,6 +128,7 @@ function assertProxyGroups(groups) {
   assert.ok(groupNames.has("落地节点"));
   assert.ok(groupNames.has("前置代理"));
   assert.ok(groupNames.has("Telegram"));
+  assert.ok(groupNames.has("GitHub"));
 
   for (const group of groups) {
     assert.equal(group.type, "select", `unexpected group type for ${group.name}`);
@@ -143,6 +147,7 @@ function assertProxyGroups(groups) {
   const quicGroup = groups.find((group) => group.name === "QUIC 策略");
   const aiGroup = groups.find((group) => group.name === "AI 服务");
   const youtubeGroup = groups.find((group) => group.name === "YouTube");
+  const githubGroup = groups.find((group) => group.name === "GitHub");
   const steamGroup = groups.find((group) => group.name === "Steam");
 
   assert.notEqual(mainGroup.proxies[0], "DIRECT");
@@ -150,6 +155,7 @@ function assertProxyGroups(groups) {
   assert.deepEqual(landingGroup.proxies, ["🇺🇸 住宅落地 01"]);
   assert.deepEqual(quicGroup.proxies, ["PASS", "REJECT-DROP", "REJECT"]);
   assert.deepEqual(aiGroup.proxies, youtubeGroup.proxies);
+  assert.deepEqual(githubGroup.proxies, youtubeGroup.proxies);
   assert.equal(steamGroup.proxies[0], "主代理");
   assert.equal(steamGroup.proxies[1], "DIRECT");
 }
@@ -181,6 +187,9 @@ function assertRules(rules, groups, providers) {
   assert.ok(indexOfRule("steam-cn") < quicIdx, "steam-cn must precede QUIC rule");
   assert.ok(quicIdx < indexOfRule("ai"), "QUIC rule must precede overseas services");
   assert.ok(indexOfRule("ai") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("ai") < indexOfRule("github"));
+  assert.ok(indexOfRule("github") < indexOfRule("microsoft"));
+  assert.ok(indexOfRule("onedrive") < indexOfRule("microsoft"));
   assert.ok(indexOfRule("ai") < indexOfRule("microsoft"));
   assert.ok(indexOfRule("youtube") < indexOfRule("google-domain"));
   assert.ok(indexOfRule("telegram-domain") >= 0 && indexOfRule("telegram-domain") < indexOfRule("cn-ip"));
@@ -277,7 +286,7 @@ test("proxy-providers subscription generates include-all select groups with icon
     },
   });
 
-  assert.equal(output["proxy-groups"].length, 11);
+  assert.equal(output["proxy-groups"].length, 12);
   for (const group of output["proxy-groups"]) {
     assert.equal(group.type, "select");
     assertValidSelfHostedIcon(group.icon, group.name);
