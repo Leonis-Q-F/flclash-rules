@@ -362,6 +362,8 @@ function buildDnsConfig(upstreamDns) {
     "+.cm.steampowered.com",
     "+.steamcontent.com",
     "steamcdn-a.akamaihd.net",
+    "+.argotunnel.com",
+    "+.cftunnel.com",
     "rule-set:private-domain",
   ];
 
@@ -379,6 +381,9 @@ function buildDnsConfig(upstreamDns) {
     "rule-set:private-domain": ["system"],
     "leonis-q-f.github.io": bootstrapIps,
     "fastly.jsdelivr.net": bootstrapIps,
+    // Cloudflare Tunnel 边缘与 SRV 域名直走国内 DoH，避免代理不可用时隧道失联
+    "+.argotunnel.com": domesticDoh,
+    "+.cftunnel.com": domesticDoh,
     // 国内规则集置于海外业务之前，保证 cn 与 ai/google 交集域名走国内 DoH；已知海外业务直走远程 DoH 免一次国内查询
     "rule-set:google-play-cn,cn-domain": domesticDoh,
     "rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive": remoteDoh,

@@ -70,6 +70,8 @@ function assertDnsConfig(output, providers) {
   });
   assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
   assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
+  assert.deepEqual(output.dns["nameserver-policy"]["+.argotunnel.com"], domesticDoh);
+  assert.deepEqual(output.dns["nameserver-policy"]["+.cftunnel.com"], domesticDoh);
   assert.deepEqual(output.dns["nameserver-policy"]["rule-set:google-play-cn,cn-domain"], domesticDoh);
   assert.deepEqual(
     output.dns["nameserver-policy"]["rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive"],
@@ -89,6 +91,8 @@ function assertDnsConfig(output, providers) {
   assert.ok(output.dns["fake-ip-filter"].includes("+.steamserver.net"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.cm.steampowered.com"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.argotunnel.com"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.cftunnel.com"));
   assert.equal(output.dns["nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
   assert.ok(!("rule-set:stale-cn" in output.dns["nameserver-policy"]));
   assert.deepEqual(output.dns["nameserver-policy"]["rule-set:private-domain"], ["system"]);
@@ -223,6 +227,18 @@ test("rules/*.txt files are non-empty and follow Mihomo classical syntax", () =>
         assert.equal(option, "no-resolve", `IP rule in ${fileName} must include no-resolve: ${line}`);
       }
     }
+  }
+
+  const directLines = parseRuleLines(path.join(RULES_DIR, "direct.txt"));
+  for (const requiredRule of [
+    "DOMAIN-SUFFIX,argotunnel.com",
+    "DOMAIN-SUFFIX,cftunnel.com",
+    "IP-CIDR,198.41.192.0/24,no-resolve",
+    "IP-CIDR,198.41.200.0/24,no-resolve",
+    "IP-CIDR6,2606:4700:a0::/48,no-resolve",
+    "IP-CIDR6,2606:4700:a8::/48,no-resolve",
+  ]) {
+    assert.ok(directLines.includes(requiredRule), `missing Cloudflare Tunnel direct rule: ${requiredRule}`);
   }
 });
 

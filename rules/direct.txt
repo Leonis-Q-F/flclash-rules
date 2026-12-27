@@ -1,1 +1,6 @@
-DOMAIN,direct-placeholder.invalid
+DOMAIN-SUFFIX,argotunnel.com
+DOMAIN-SUFFIX,cftunnel.com
+IP-CIDR,198.41.192.0/24,no-resolve
+IP-CIDR,198.41.200.0/24,no-resolve
+IP-CIDR6,2606:4700:a0::/48,no-resolve
+IP-CIDR6,2606:4700:a8::/48,no-resolve

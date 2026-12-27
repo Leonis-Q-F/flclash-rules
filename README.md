@@ -57,6 +57,7 @@
 - `GitHub` 策略组挂载 `geosite/github.mrs`（默认走 `主代理`），连同 `onedrive` 置于 `ai` 之后、`microsoft` 之前，确保 Copilot 归属 `AI 服务`，同时防止 GitHub 与 OneDrive 落入默认直连的 `Microsoft` 分组。
 - `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。
 - `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`、`steamcontent.com`）固定直连、跳过 Fake-IP 并走国内 DoH 解析，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
+- Cloudflare Tunnel 专用接入域名（`argotunnel.com`、`cftunnel.com`）与官方边缘网段（`198.41.192.0/24`、`198.41.200.0/24`、`2606:4700:a0::/48`、`2606:4700:a8::/48`）通过 `rules/direct.txt` 固定直连，并在 DNS 中跳过 Fake-IP 且直走国内 DoH，不影响常规 Cloudflare 网页与 CDN 站点走代理。
 
 ## 多设备规则云同步
 
