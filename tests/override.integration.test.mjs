@@ -72,15 +72,17 @@ function assertDnsConfig(output, providers) {
   assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
   assert.deepEqual(output.dns["nameserver-policy"]["+.argotunnel.com"], domesticDoh);
   assert.deepEqual(output.dns["nameserver-policy"]["+.cftunnel.com"], domesticDoh);
-  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:google-play-cn,cn-domain"], domesticDoh);
+  assert.ok(!("google-play-cn" in providers));
+  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:cn-domain"], domesticDoh);
   assert.deepEqual(
     output.dns["nameserver-policy"]["rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive"],
     output.dns.fallback
   );
   const policyKeys = Object.keys(output.dns["nameserver-policy"]);
+  assert.ok(!policyKeys.some((key) => key.includes("google-play-cn")));
   assert.ok(
-    policyKeys.indexOf("rule-set:google-play-cn,cn-domain") <
-      policyKeys.indexOf("rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive")
+    policyKeys.indexOf("rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive") <
+      policyKeys.indexOf("rule-set:cn-domain")
   );
   assert.equal(output.dns["proxy-server-nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
   assert.equal(output.dns["proxy-server-nameserver-policy"]["+.override-entry.invalid"], "223.5.5.5");
@@ -178,27 +180,29 @@ function assertRules(rules, groups, providers) {
   }
 
   const indexOfRule = (name) => rules.findIndex((rule) => rule.startsWith(`RULE-SET,${name},`));
-  const quicIdx = rules.indexOf("AND,((NETWORK,UDP),(DST-PORT,443)),QUIC 策略");
+  const quicIdx = rules.indexOf(
+    "AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((RULE-SET,apple-cn))),(NOT,((RULE-SET,microsoft-cn))),(NOT,((RULE-SET,steam-cn))),(NOT,((RULE-SET,cn-domain)))),QUIC 策略"
+  );
   const steamUserContentIdx = rules.indexOf("DOMAIN-SUFFIX,steamusercontent.com,Steam");
 
   assert.ok(quicIdx >= 0, "missing QUIC policy rule");
+  assert.equal(indexOfRule("google-play-cn"), -1, "google-play-cn must be removed");
   assert.ok(indexOfRule("custom-direct") < indexOfRule("ads-awavenue"));
-  assert.ok(indexOfRule("ads-awavenue") < indexOfRule("cn-domain"));
+  assert.ok(indexOfRule("ads-awavenue") < quicIdx);
   assert.ok(steamUserContentIdx >= 0 && steamUserContentIdx < indexOfRule("steam-cn"));
-  assert.ok(indexOfRule("cn-domain") < quicIdx, "cn-domain must precede QUIC rule");
-  assert.ok(indexOfRule("apple-cn") < quicIdx, "apple-cn must precede QUIC rule");
-  assert.ok(indexOfRule("microsoft-cn") < quicIdx, "microsoft-cn must precede QUIC rule");
-  assert.ok(indexOfRule("steam-cn") < quicIdx, "steam-cn must precede QUIC rule");
   assert.ok(quicIdx < indexOfRule("ai"), "QUIC rule must precede overseas services");
+  assert.ok(indexOfRule("ai") < indexOfRule("ai-extra"));
   assert.ok(indexOfRule("ai") < indexOfRule("google-domain"));
   assert.ok(indexOfRule("ai") < indexOfRule("github"));
   assert.ok(indexOfRule("github") < indexOfRule("microsoft"));
   assert.ok(indexOfRule("onedrive") < indexOfRule("microsoft"));
   assert.ok(indexOfRule("ai") < indexOfRule("microsoft"));
   assert.ok(indexOfRule("youtube") < indexOfRule("google-domain"));
+  assert.ok(indexOfRule("google-domain") < indexOfRule("cn-domain"), "google-domain must precede cn-domain");
+  assert.ok(indexOfRule("onedrive") < indexOfRule("apple-cn"), "overseas services must precede domestic CN rules");
+  assert.ok(indexOfRule("cn-domain") < indexOfRule("apple"), "domestic CN rules must precede generic apple/microsoft/steam");
   assert.ok(indexOfRule("telegram-domain") >= 0 && indexOfRule("telegram-domain") < indexOfRule("cn-ip"));
   assert.ok(rules.includes("RULE-SET,telegram-ip,Telegram,no-resolve"));
-  assert.ok(indexOfRule("google-play-cn") < indexOfRule("google-domain"));
   assert.ok(indexOfRule("steam") < indexOfRule("cn-ip"));
   assert.equal(rules[rules.length - 1], "MATCH,主代理");
 }

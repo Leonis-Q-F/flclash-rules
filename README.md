@@ -51,7 +51,7 @@
 - 所有策略组（含 `主代理`、各业务分流组与各地区组）均采用纯手动 `select` 模式，不执行后台自动测速与自动切换，保持出口 IP 固定不变。
 - 当订阅包含带 `dialer-proxy` 的链式代理节点时，自动生成 `落地节点` 与 `前置代理` 组并避免链式循环；自动隔离 `tailscale`、`rematch` 等非常规出站类型。
 - 广告拦截仅保留低误杀的 `AWAvenue-Ads-Rule` 与个人 `rules/reject.txt`（移除高误杀通用广告库），可在面板一键切换为 `DIRECT`。
-- `QUIC 策略` 位于国内直连规则之后、海外业务规则之前，默认设为 `PASS` 放行不干扰国内与常规海外 HTTP/3；若遇到代理线路 UDP 限速或丢包，可在面板中一键切换为 `REJECT-DROP` 回落至 TCP。
+- `QUIC 策略` 通过排除 `apple-cn`/`microsoft-cn`/`steam-cn`/`cn-domain` 的复合规则置于纯海外业务规则之前，默认设为 `PASS` 放行不干扰国内与常规海外 HTTP/3；若遇到代理线路 UDP 限速或丢包，可在面板中一键切换为 `REJECT-DROP` 回落至 TCP。纯海外业务集（`ai`/`youtube`/`netflix`/`telegram`/`google`/`github`/`onedrive`）置于国内直连规则集之前，使 `google-domain` 完整接管 `+.googleapis.cn` 与 `+.xn--ngstr-lra8j.com`，消除两跳调度与下载出口分裂。
 - DNS 采用轻量国内优先架构：`nameserver`、`direct-nameserver` 与 `proxy-server-nameserver` 默认走国内纯 IP DoH，未收录的国内冷门站、双线 CDN 与微信子域可直接获得国内就近 IP；已知海外业务通过 `nameserver-policy` 直连 `#主代理` 远程 DoH，其余海外域名在 `fallback-lazy-query: true` 与显式 `fallback-filter`（`geoip: true, geoip-code: CN`）下回落至 `#主代理` 远程 DoH；保留上游 `ipv6` 设置与私有 `proxy-server-nameserver-policy` 继承，启用 `cache-algorithm: arc`、`use-hosts: true`、`use-system-hosts: true` 与 `profile` 状态持久化。
 - 嗅探全局关闭 `override-destination: false`，仅用于识别域名辅助分流，避免改写微信、网银等国内 HTTPDNS 客户端选定的直连 IP。
 - `GitHub` 策略组挂载 `geosite/github.mrs`（默认走 `主代理`），连同 `onedrive` 置于 `ai` 之后、`microsoft` 之前，确保 Copilot 归属 `AI 服务`，同时防止 GitHub 与 OneDrive 落入默认直连的 `Microsoft` 分组。

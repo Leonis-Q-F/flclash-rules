@@ -50,7 +50,6 @@ const RULE_PROVIDER_SPECS = [
   { name: "netflix-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/netflix.mrs`, path: "./ruleset/netflix-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "telegram-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/telegram.mrs`, path: "./ruleset/telegram-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "telegram-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/telegram.mrs`, path: "./ruleset/telegram-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
-  { name: "google-play-cn", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google-play@cn.mrs`, path: "./ruleset/google-play-cn.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/google.mrs`, path: "./ruleset/google-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "google-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/google.mrs`, path: "./ruleset/google-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "github", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/github.mrs`, path: "./ruleset/github.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
@@ -277,16 +276,10 @@ function buildRules() {
     "DOMAIN,steamcdn-a.akamaihd.net,DIRECT",
     "DOMAIN-SUFFIX,cm.steampowered.com,DIRECT",
 
-    // 国内直连二进制规则集置于 QUIC 规则与 classical 规则之前，避免国内流量扫描长列表并保留国内原生 HTTP/3
-    "RULE-SET,google-play-cn,DIRECT",
-    "RULE-SET,apple-cn,DIRECT",
-    "RULE-SET,microsoft-cn,DIRECT",
-    "RULE-SET,steam-cn,DIRECT",
-    "RULE-SET,cn-domain,DIRECT",
+    // 仅针对非国内直连集合的出境与海外代理链路控制 UDP 443（QUIC），保留国内原生 HTTP/3；默认 PASS 放行，遇代理 UDP 限速或丢包时可切为 REJECT-DROP 回落 TCP
+    "AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((RULE-SET,apple-cn))),(NOT,((RULE-SET,microsoft-cn))),(NOT,((RULE-SET,steam-cn))),(NOT,((RULE-SET,cn-domain)))),QUIC 策略",
 
-    // 仅针对出境与海外代理链路控制 UDP 443（QUIC），默认 PASS 放行，遇代理 UDP 限速或丢包时可切为 REJECT-DROP 回落 TCP
-    "AND,((NETWORK,UDP),(DST-PORT,443)),QUIC 策略",
-
+    // 纯海外业务集整体置于国内直连集合之前，使 google-domain 整包接管 +.googleapis.cn 与 +.xn--ngstr-lra8j.com，消除两跳出口分裂；
     // Gemini 属于 Google 域名子集，Copilot 属于 Microsoft 域名子集，AI 与 YouTube 必须先于 Google 与 Microsoft 匹配
     "RULE-SET,ai,AI 服务",
     "RULE-SET,ai-extra,AI 服务",
@@ -303,6 +296,12 @@ function buildRules() {
     // geosite/microsoft 包含 github 与 onedrive 子集，必须置于 microsoft 之前避免落入默认 DIRECT，且置于 ai 之后以保留 Copilot 归属 AI 服务
     "RULE-SET,github,GitHub",
     "RULE-SET,onedrive,主代理",
+
+    // 国内直连二进制规则集置于通用海外规则（apple/microsoft/steam）之前
+    "RULE-SET,apple-cn,DIRECT",
+    "RULE-SET,microsoft-cn,DIRECT",
+    "RULE-SET,steam-cn,DIRECT",
+    "RULE-SET,cn-domain,DIRECT",
 
     "RULE-SET,apple,Apple",
     "RULE-SET,microsoft,Microsoft",
@@ -384,9 +383,9 @@ function buildDnsConfig(upstreamDns) {
     // Cloudflare Tunnel 边缘与 SRV 域名直走国内 DoH，避免代理不可用时隧道失联
     "+.argotunnel.com": domesticDoh,
     "+.cftunnel.com": domesticDoh,
-    // 国内规则集置于海外业务之前，保证 cn 与 ai/google 交集域名走国内 DoH；已知海外业务直走远程 DoH 免一次国内查询
-    "rule-set:google-play-cn,cn-domain": domesticDoh,
+    // 海外核心业务规则集置于 cn-domain 之前，保证 googleapis.cn 等交集域名统一走远程 DoH，避免调度与下载出口分裂
     "rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive": remoteDoh,
+    "rule-set:cn-domain": domesticDoh,
   };
 
   const dnsConfig = {
