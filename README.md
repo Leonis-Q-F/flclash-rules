@@ -51,12 +51,15 @@
 - 所有策略组（含 `主代理`、各业务分流组与各地区组）均采用纯手动 `select` 模式，不执行后台自动测速与自动切换，保持出口 IP 固定不变。
 - 当订阅包含带 `dialer-proxy` 的链式代理节点时，自动生成 `落地节点` 与 `前置代理` 组并避免链式循环；自动隔离 `tailscale`、`rematch` 等非常规出站类型。
 - 广告拦截仅保留低误杀的 `AWAvenue-Ads-Rule` 与个人 `rules/reject.txt`（移除高误杀通用广告库），可在面板一键切换为 `DIRECT`。
-- `QUIC 策略` 通过排除 `apple-cn`/`microsoft-cn`/`steam-cn`/`cn-domain` 的复合规则置于纯海外业务规则之前，默认设为 `PASS` 放行不干扰国内与常规海外 HTTP/3；若遇到代理线路 UDP 限速或丢包，可在面板中一键切换为 `REJECT-DROP` 回落至 TCP。纯海外业务集（`ai`/`youtube`/`netflix`/`telegram`/`google`/`github`/`onedrive`）置于国内直连规则集之前，使 `google-domain` 完整接管 `+.googleapis.cn` 与 `+.xn--ngstr-lra8j.com`，消除两跳调度与下载出口分裂。
-- DNS 采用轻量国内优先架构：`nameserver`、`direct-nameserver` 与 `proxy-server-nameserver` 默认走国内纯 IP DoH，未收录的国内冷门站、双线 CDN 与微信子域可直接获得国内就近 IP；已知海外业务通过 `nameserver-policy` 直连 `#主代理` 远程 DoH，其余海外域名在 `fallback-lazy-query: true` 与显式 `fallback-filter`（`geoip: true, geoip-code: CN`）下回落至 `#主代理` 远程 DoH；保留上游 `ipv6` 设置与私有 `proxy-server-nameserver-policy` 继承，启用 `cache-algorithm: arc`、`use-hosts: true`、`use-system-hosts: true` 与 `profile` 状态持久化。
+- `QUIC 策略` 默认使用 `PASS`。可切换为 `REJECT` 或 `REJECT-DROP` 来限制 UDP 443。自定义 AI、强制代理和 Google 域名也受此开关控制。国内直连域名和 Steam 下载保留原有路径。
+- AI 分流使用个人规则和 `category-ai-!cn`。独立的 Google 存储、Cloudflare 验证和通用监控域名按各自的规则分流。AI、YouTube、Google、GitHub、OneDrive 等规则优先于国内域名库。
+- DNS 使用 Fake-IP。国内域名、直连出口、节点入口和规则下载域名使用国内 DoH。私有域名使用系统 DNS。订阅中的 DNS 策略仅用于节点解析，显式的节点策略优先。AI、YouTube、Netflix、Telegram、Google 和 GitHub 域名库分别使用对应策略组访问境外 DoH。其余域名默认通过主代理访问境外 DoH。
+- `cn-ip` 仅匹配已知 IP。未收录的国内域名默认走主代理，可添加到 `rules/direct.txt`。个人 classical 规则控制连接分流，单独的 DNS 查询按域名策略处理。
+- 脚本为 TUN 提供 `strict-route: true` 和 TCP、UDP 53 劫持默认值，保留已有的 TUN 设置。客户端仍可覆盖这两项。Windows 启用严格路由后，使用其他 VPN 或局域网 DNS 的设备需检查内网域名解析。
 - 嗅探全局关闭 `override-destination: false`，仅用于识别域名辅助分流，避免改写微信、网银等国内 HTTPDNS 客户端选定的直连 IP。
 - `GitHub` 策略组挂载 `geosite/github.mrs`（默认走 `主代理`），连同 `onedrive` 置于 `ai` 之后、`microsoft` 之前，确保 Copilot 归属 `AI 服务`，同时防止 GitHub 与 OneDrive 落入默认直连的 `Microsoft` 分组。
 - `Telegram` 策略组同时挂载域名规则集（`telegram-domain`）与纯 IP 规则集（`telegram-ip,no-resolve`），覆盖网页、客户端与 MTProto 直连 IP 流量。
-- `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；下载 CDN 与 CM 接入域名（`steam-cn`、`cm.steampowered.com`、`steamcdn-a.akamaihd.net`、`steamcontent.com`）固定直连、跳过 Fake-IP 并走国内 DoH 解析，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
+- `Steam` 策略组默认走 `主代理`、次位为 `DIRECT`；`steam-cn` 固定直连。下载和 CM 接入域名（`cm.steampowered.com`、`steamcdn-a.akamaihd.net`、`steamcontent.com`）固定直连、跳过 Fake-IP 并走国内 DoH 解析，结账或处理网页验证码时可将 `Steam` 组临时切换至 `DIRECT`。
 - Cloudflare Tunnel 专用接入域名（`argotunnel.com`、`cftunnel.com`）与官方边缘网段（`198.41.192.0/24`、`198.41.200.0/24`、`2606:4700:a0::/48`、`2606:4700:a8::/48`）通过 `rules/direct.txt` 固定直连，并在 DNS 中跳过 Fake-IP 且直走国内 DoH，不影响常规 Cloudflare 网页与 CDN 站点走代理。
 
 ## 多设备规则云同步
@@ -86,3 +89,5 @@ npm run lint
 npm test
 npm run test:e2e
 ```
+
+发布前可将环境变量 `FLCLASH_SCRIPT_URL` 指向测试服务器上的脚本地址。默认校验 GitHub Pages 上的脚本。规则集和图标始终使用脚本生成的实际地址。

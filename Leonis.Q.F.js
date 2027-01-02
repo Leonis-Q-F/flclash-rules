@@ -44,7 +44,6 @@ const RULE_PROVIDER_SPECS = [
   { name: "private-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/private.mrs`, path: "./ruleset/private-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "ads-awavenue", behavior: "domain", format: "mrs", url: `${CDN_BASE_URL}/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs`, path: "./ruleset/ads-awavenue.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "ai", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/category-ai-!cn.mrs`, path: "./ruleset/ai.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
-  { name: "ai-extra", behavior: "classical", format: "yaml", url: `${CDN_BASE_URL}/VPSDance/ai-proxy-rules@main/rules/clash/global.yaml`, path: "./ruleset/ai-extra.yaml", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "youtube", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/youtube.mrs`, path: "./ruleset/youtube.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "netflix-domain", behavior: "domain", format: "mrs", url: `${META_RULES_BASE}/geosite/netflix.mrs`, path: "./ruleset/netflix-domain.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
   { name: "netflix-ip", behavior: "ipcidr", format: "mrs", url: `${META_RULES_BASE}/geoip/netflix.mrs`, path: "./ruleset/netflix-ip.mrs", interval: PUBLIC_RULE_UPDATE_INTERVAL },
@@ -136,8 +135,7 @@ function classifyProxies(proxies) {
     standardNames.push(proxy.name);
   }
 
-  const baseNames = standardNames.length > 0 ? standardNames : activeProxies.map((proxy) => proxy.name);
-  return { baseNames, landingNames };
+  return { baseNames: standardNames, landingNames };
 }
 
 function buildRegionGroups(proxyNames, definitions) {
@@ -184,7 +182,7 @@ function buildProviderFallbackGroups() {
 }
 
 function buildProxyGroups(classified, hasProxyProviders) {
-  if (classified.baseNames.length === 0 && hasProxyProviders) {
+  if (classified.baseNames.length === 0 && classified.landingNames.length === 0 && hasProxyProviders) {
     return buildProviderFallbackGroups();
   }
 
@@ -257,8 +255,12 @@ function buildRuleProviders(specs) {
 }
 
 function buildRules() {
+  const domestic = ["apple-cn", "microsoft-cn", "steam-cn", "cn-domain"]
+    .map((name) => `(NOT,((RULE-SET,${name})))`).join(",");
+  const quic = (condition) => `AND,((NETWORK,UDP),(DST-PORT,443),(OR,(${condition}))),QUIC 策略`;
   return [
     "RULE-SET,custom-direct,DIRECT",
+    quic("(RULE-SET,custom-ai),(RULE-SET,custom-proxy)"),
     "RULE-SET,custom-ai,AI 服务",
     "RULE-SET,custom-proxy,主代理",
     "RULE-SET,custom-reject,广告拦截",
@@ -271,18 +273,16 @@ function buildRules() {
     // 仅保留低误杀的 AWAvenue 广告规则，避免大体积通用广告库误拦截国内网站资源与登录跳转
     "RULE-SET,ads-awavenue,广告拦截",
 
-    // steam@cn 包含 steamusercontent.com，前置至 Steam 组避免社区图片与创意工坊在国内直连时受阻
-    "DOMAIN-SUFFIX,steamusercontent.com,Steam",
     "DOMAIN,steamcdn-a.akamaihd.net,DIRECT",
     "DOMAIN-SUFFIX,cm.steampowered.com,DIRECT",
+    "DOMAIN-SUFFIX,steamcontent.com,DIRECT",
 
-    // 仅针对非国内直连集合的出境与海外代理链路控制 UDP 443（QUIC），保留国内原生 HTTP/3；默认 PASS 放行，遇代理 UDP 限速或丢包时可切为 REJECT-DROP 回落 TCP
-    "AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((RULE-SET,apple-cn))),(NOT,((RULE-SET,microsoft-cn))),(NOT,((RULE-SET,steam-cn))),(NOT,((RULE-SET,cn-domain)))),QUIC 策略",
+    quic(`(RULE-SET,google-domain),(AND,(${domestic}))`),
+    "DOMAIN-SUFFIX,steamusercontent.com,Steam",
 
     // 纯海外业务集整体置于国内直连集合之前，使 google-domain 整包接管 +.googleapis.cn 与 +.xn--ngstr-lra8j.com，消除两跳出口分裂；
     // Gemini 属于 Google 域名子集，Copilot 属于 Microsoft 域名子集，AI 与 YouTube 必须先于 Google 与 Microsoft 匹配
     "RULE-SET,ai,AI 服务",
-    "RULE-SET,ai-extra,AI 服务",
     "RULE-SET,youtube,YouTube",
     "RULE-SET,netflix-domain,Netflix",
     "RULE-SET,netflix-ip,Netflix,no-resolve",
@@ -307,9 +307,7 @@ function buildRules() {
     "RULE-SET,microsoft,Microsoft",
     "RULE-SET,steam,Steam",
 
-    // 前置 IP 规则附加 no-resolve 避免提前触发 DNS 解析；末尾 cn-ip 需要解析未命中域名规则的流量以判断归属地
-    "RULE-SET,cn-ip,DIRECT",
-
+    "RULE-SET,cn-ip,DIRECT,no-resolve",
     "MATCH,主代理",
   ];
 }
@@ -318,13 +316,12 @@ function buildDnsConfig(upstreamDns) {
   const upstream = isPlainObject(upstreamDns) ? upstreamDns : {};
   const bootstrapIps = ["223.5.5.5", "119.29.29.29", "223.6.6.6"];
   const domesticDoh = [
-    "https://223.5.5.5/dns-query",
     "https://223.6.6.6/dns-query",
     "https://1.12.12.12/dns-query",
   ];
-  const remoteDoh = [
-    "https://1.1.1.1/dns-query#主代理",
-    "https://8.8.8.8/dns-query#主代理",
+  const remoteDoh = (group) => [
+    `https://1.1.1.1/dns-query#${group}`,
+    `https://8.8.8.8/dns-query#${group}`,
   ];
 
   const baseFakeIpFilter = [
@@ -378,14 +375,21 @@ function buildDnsConfig(upstreamDns) {
 
   const basePolicy = {
     "rule-set:private-domain": ["system"],
-    "leonis-q-f.github.io": bootstrapIps,
-    "fastly.jsdelivr.net": bootstrapIps,
-    // Cloudflare Tunnel 边缘与 SRV 域名直走国内 DoH，避免代理不可用时隧道失联
+    "leonis-q-f.github.io": domesticDoh,
+    "fastly.jsdelivr.net": domesticDoh,
     "+.argotunnel.com": domesticDoh,
     "+.cftunnel.com": domesticDoh,
-    // 海外核心业务规则集置于 cn-domain 之前，保证 googleapis.cn 等交集域名统一走远程 DoH，避免调度与下载出口分裂
-    "rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive": remoteDoh,
-    "rule-set:cn-domain": domesticDoh,
+    "+.steamcontent.com": domesticDoh,
+    "+.cm.steampowered.com": domesticDoh,
+    "steamcdn-a.akamaihd.net": domesticDoh,
+    "rule-set:ai": remoteDoh("AI 服务"),
+    "rule-set:youtube": remoteDoh("YouTube"),
+    "rule-set:netflix-domain": remoteDoh("Netflix"),
+    "rule-set:telegram-domain": remoteDoh("Telegram"),
+    "rule-set:google-domain": remoteDoh("Google"),
+    "rule-set:github": remoteDoh("GitHub"),
+    "rule-set:onedrive": remoteDoh("主代理"),
+    "rule-set:apple-cn,microsoft-cn,steam-cn,cn-domain": domesticDoh,
   };
 
   const dnsConfig = {
@@ -398,26 +402,12 @@ function buildDnsConfig(upstreamDns) {
     "fake-ip-range": "198.18.0.1/16",
     "fake-ip-filter-mode": "blacklist",
     "fake-ip-filter": dedupe([...baseFakeIpFilter, ...extractUpstreamFakeIpFilter(upstream["fake-ip-filter"])]),
-    // 关闭全局 respect-rules，仅在海外 fallback 显式指定 #主代理，避免节点域名解析与冷启动死锁
     "respect-rules": false,
     "default-nameserver": bootstrapIps,
     "proxy-server-nameserver": domesticDoh,
     "direct-nameserver": domesticDoh,
-    // 默认国内优先，避免未收录进 cn-domain 的国内冷门站、双线 CDN 与微信子域被海外 DNS 误判为海外 IP
-    nameserver: domesticDoh,
-    fallback: remoteDoh,
-    // 仅当国内解析返回非 CN 或污染地址时才查询海外 fallback，避免国内访问产生多余海外查询
-    "fallback-lazy-query": true,
-    // Concord（FlClash v0.9.6）省略 fallback-filter 时默认 geoip: false，必须显式声明
-    "fallback-filter": {
-      geoip: true,
-      "geoip-code": "CN",
-      ipcidr: ["240.0.0.0/4", "0.0.0.0/32"],
-    },
-    "nameserver-policy": {
-      ...upstreamNameserverPolicy,
-      ...basePolicy,
-    },
+    nameserver: remoteDoh("主代理"),
+    "nameserver-policy": basePolicy,
   };
 
   if (Object.keys(proxyServerPolicy).length > 0) {
@@ -454,7 +444,7 @@ function main(config) {
     config["proxy-providers"] && Object.keys(config["proxy-providers"]).length > 0
   );
 
-  if (classified.baseNames.length === 0 && !hasProxyProviders) {
+  if (classified.baseNames.length === 0 && classified.landingNames.length === 0 && !hasProxyProviders) {
     return config;
   }
 
@@ -469,6 +459,11 @@ function main(config) {
   config["rule-providers"] = buildRuleProviders(RULE_PROVIDER_SPECS);
   config.rules = buildRules();
   config.dns = buildDnsConfig(config.dns);
+  config.tun = {
+    "strict-route": true,
+    "dns-hijack": ["any:53", "tcp://any:53"],
+    ...(isPlainObject(config.tun) ? config.tun : {}),
+  };
   config.sniffer = buildSnifferConfig();
 
   return config;

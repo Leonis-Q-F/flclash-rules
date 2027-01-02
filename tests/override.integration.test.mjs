@@ -56,34 +56,37 @@ function assertDnsConfig(output, providers) {
   assert.equal(output.dns["cache-algorithm"], "arc");
   assert.equal(output.dns.listen, "0.0.0.0:1053");
   assert.equal(output.dns["respect-rules"], false);
-  const domesticDoh = ["https://223.5.5.5/dns-query", "https://223.6.6.6/dns-query", "https://1.12.12.12/dns-query"];
+  const domesticDoh = ["https://223.6.6.6/dns-query", "https://1.12.12.12/dns-query"];
   assert.equal(output.dns.ipv6, true);
   assert.deepEqual(output.dns["proxy-server-nameserver"], domesticDoh);
   assert.deepEqual(output.dns["direct-nameserver"], domesticDoh);
-  assert.deepEqual(output.dns.nameserver, domesticDoh);
-  assert.deepEqual(output.dns.fallback, ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]);
-  assert.equal(output.dns["fallback-lazy-query"], true);
-  assert.deepEqual(output.dns["fallback-filter"], {
-    geoip: true,
-    "geoip-code": "CN",
-    ipcidr: ["240.0.0.0/4", "0.0.0.0/32"],
-  });
-  assert.deepEqual(output.dns["nameserver-policy"]["leonis-q-f.github.io"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
-  assert.deepEqual(output.dns["nameserver-policy"]["fastly.jsdelivr.net"], ["223.5.5.5", "119.29.29.29", "223.6.6.6"]);
-  assert.deepEqual(output.dns["nameserver-policy"]["+.argotunnel.com"], domesticDoh);
-  assert.deepEqual(output.dns["nameserver-policy"]["+.cftunnel.com"], domesticDoh);
+  const policy = output.dns["nameserver-policy"];
+  const remote = (name) => [`https://1.1.1.1/dns-query#${name}`, `https://8.8.8.8/dns-query#${name}`];
+  assert.deepEqual(output.dns.nameserver, remote("主代理"));
+  for (const field of ["fallback", "fallback-filter", "fallback-lazy-query"]) {
+    assert.ok(!(field in output.dns));
+  }
+  const cn = "rule-set:apple-cn,microsoft-cn,steam-cn,cn-domain";
+  for (const key of [cn, "leonis-q-f.github.io", "fastly.jsdelivr.net", "+.argotunnel.com", "+.cftunnel.com",
+    "+.steamcontent.com", "+.cm.steampowered.com", "steamcdn-a.akamaihd.net"]) {
+    assert.deepEqual(policy[key], domesticDoh);
+  }
+  const services = {
+    ai: "AI 服务", youtube: "YouTube", "netflix-domain": "Netflix", "telegram-domain": "Telegram",
+    "google-domain": "Google", github: "GitHub", onedrive: "主代理",
+  };
+  const keys = Object.keys(policy);
+  for (const [name, group] of Object.entries(services)) {
+    const key = `rule-set:${name}`;
+    assert.deepEqual(policy[key], remote(group));
+    assert.ok(keys.indexOf(key) < keys.indexOf(cn));
+    assert.ok(output["proxy-groups"].some((item) => item.name === group));
+  }
   assert.ok(!("google-play-cn" in providers));
-  assert.deepEqual(output.dns["nameserver-policy"]["rule-set:cn-domain"], domesticDoh);
-  assert.deepEqual(
-    output.dns["nameserver-policy"]["rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive"],
-    output.dns.fallback
-  );
-  const policyKeys = Object.keys(output.dns["nameserver-policy"]);
-  assert.ok(!policyKeys.some((key) => key.includes("google-play-cn")));
-  assert.ok(
-    policyKeys.indexOf("rule-set:ai,youtube,netflix-domain,telegram-domain,google-domain,github,onedrive") <
-      policyKeys.indexOf("rule-set:cn-domain")
-  );
+  assert.ok(!("ai-extra" in providers));
+  assert.equal(output.tun["strict-route"], true);
+  assert.deepEqual(output.tun["dns-hijack"], ["any:53", "tcp://any:53"]);
+  assert.equal(output.tun.enable, undefined);
   assert.equal(output.dns["proxy-server-nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
   assert.equal(output.dns["proxy-server-nameserver-policy"]["+.override-entry.invalid"], "223.5.5.5");
   assert.ok(!("rule-set:stale-cn" in output.dns["proxy-server-nameserver-policy"]));
@@ -95,7 +98,7 @@ function assertDnsConfig(output, providers) {
   assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.argotunnel.com"));
   assert.ok(output.dns["fake-ip-filter"].includes("+.cftunnel.com"));
-  assert.equal(output.dns["nameserver-policy"]["+.private-entry.invalid"], "tcp://dns.private-entry.invalid:8080");
+  assert.ok(!("+.private-entry.invalid" in policy));
   assert.ok(!("rule-set:stale-cn" in output.dns["nameserver-policy"]));
   assert.deepEqual(output.dns["nameserver-policy"]["rule-set:private-domain"], ["system"]);
   assert.equal(output.sniffer["override-destination"], false);
@@ -180,9 +183,13 @@ function assertRules(rules, groups, providers) {
   }
 
   const indexOfRule = (name) => rules.findIndex((rule) => rule.startsWith(`RULE-SET,${name},`));
-  const quicIdx = rules.indexOf(
-    "AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((RULE-SET,apple-cn))),(NOT,((RULE-SET,microsoft-cn))),(NOT,((RULE-SET,steam-cn))),(NOT,((RULE-SET,cn-domain)))),QUIC 策略"
-  );
+  const customQuic = rules.findIndex((rule) => rule.endsWith(",QUIC 策略") && rule.includes("custom-ai"));
+  const quicIdx = rules.findIndex((rule) => rule.endsWith(",QUIC 策略") && rule.includes("google-domain"));
+  assert.ok(indexOfRule("custom-direct") < customQuic && customQuic < indexOfRule("custom-ai"));
+  assert.ok(rules[customQuic].includes("custom-proxy"));
+  assert.ok(rules.includes("RULE-SET,cn-ip,DIRECT,no-resolve"));
+  assert.ok(rules.includes("DOMAIN-SUFFIX,steamcontent.com,DIRECT"));
+  assert.ok(rules.indexOf("DOMAIN-SUFFIX,steamcontent.com,DIRECT") < quicIdx);
   const steamUserContentIdx = rules.indexOf("DOMAIN-SUFFIX,steamusercontent.com,Steam");
 
   assert.ok(quicIdx >= 0, "missing QUIC policy rule");
@@ -191,7 +198,7 @@ function assertRules(rules, groups, providers) {
   assert.ok(indexOfRule("ads-awavenue") < quicIdx);
   assert.ok(steamUserContentIdx >= 0 && steamUserContentIdx < indexOfRule("steam-cn"));
   assert.ok(quicIdx < indexOfRule("ai"), "QUIC rule must precede overseas services");
-  assert.ok(indexOfRule("ai") < indexOfRule("ai-extra"));
+  assert.equal(indexOfRule("ai-extra"), -1);
   assert.ok(indexOfRule("ai") < indexOfRule("google-domain"));
   assert.ok(indexOfRule("ai") < indexOfRule("github"));
   assert.ok(indexOfRule("github") < indexOfRule("microsoft"));
@@ -323,4 +330,24 @@ test("empty subscription returns original config unchanged", () => {
   const input = { mode: "rule" };
   const output = main(input);
   assert.deepEqual(output, { mode: "rule" });
+});
+
+test("landing-only subscriptions keep the front group independent", () => {
+  const main = loadMainFunction();
+  const output = main({ proxies: [{ name: "US 落地", type: "ss", "dialer-proxy": "前置代理" }] });
+  const groups = new Map(output["proxy-groups"].map((g) => [g.name, g.proxies]));
+  assert.deepEqual(groups.get("前置代理"), ["DIRECT"]);
+  assert.deepEqual(groups.get("落地节点"), ["US 落地"]);
+  assert.equal(groups.get("主代理")[0], "落地节点");
+  assert.ok(!groups.has("美国节点"));
+});
+
+test("custom TUN settings survive and subscription DNS policies apply only to node lookups", () => {
+  const main = loadMainFunction();
+  const tun = { enable: false, stack: "mixed", "strict-route": false, "dns-hijack": ["127.0.0.1:53"] };
+  const policy = { "+.com": "system", "rule-set:stale": "8.8.8.8" };
+  const output = main({ tun, dns: { "nameserver-policy": policy }, proxies: [{ name: "HK", type: "ss" }] });
+  assert.deepEqual(output.tun, tun);
+  assert.ok(!("+.com" in output.dns["nameserver-policy"]));
+  assert.deepEqual(output.dns["proxy-server-nameserver-policy"], { "+.com": "system" });
 });
